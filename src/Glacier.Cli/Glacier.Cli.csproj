@@ -12,7 +12,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>glacier</ToolCommandName>
     <PackageId>Glacier.Cli</PackageId>
-    <Version>1.6.3</Version>
+    <Version>1.6.4</Version>
     <PackageReleaseNotes>v1.6.3: Support MSBuild indirect guard properties and optional USE_LOCAL_* defines in verify-ecosystem, plus --standalone-only filtering.</PackageReleaseNotes>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsAotCompatible>true</IsAotCompatible>
