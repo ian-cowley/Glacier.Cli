@@ -55,12 +55,12 @@ public sealed class M5bCliWiringTests : IDisposable
     {
         Version? serveVer = typeof(SleepMemoryService).Assembly.GetName().Version?.ToString(3) is string sv ? Version.Parse(sv) : null;
         Assert.NotNull(serveVer);
-        Assert.True(serveVer >= new Version(1, 9, 2), $"Unexpected Glacier.Serve version: {serveVer}");
-        Assert.Equal(new Version(1, 5, 4), typeof(OsProcessSandbox).Assembly.GetName().Version?.ToString(3) is string av ? Version.Parse(av) : null);
-        Assert.Equal(new Version(1, 2, 3), typeof(MemExEngine).Assembly.GetName().Version?.ToString(3) is string mv ? Version.Parse(mv) : null);
+        Assert.True(serveVer >= new Version(1, 9, 3), $"Unexpected Glacier.Serve version: {serveVer}");
+        Assert.Equal(new Version(1, 6, 0), typeof(OsProcessSandbox).Assembly.GetName().Version?.ToString(3) is string av ? Version.Parse(av) : null);
+        Assert.Equal(new Version(1, 3, 0), typeof(MemExEngine).Assembly.GetName().Version?.ToString(3) is string mv ? Version.Parse(mv) : null);
         Version? inferenceVer = typeof(InferenceSession).Assembly.GetName().Version?.ToString(3) is string iv ? Version.Parse(iv) : null;
         Assert.NotNull(inferenceVer);
-        Assert.True(inferenceVer >= new Version(1, 10, 4), $"Unexpected Glacier.Inference version: {inferenceVer}");
+        Assert.True(inferenceVer >= new Version(1, 11, 0), $"Unexpected Glacier.Inference version: {inferenceVer}");
     }
 
     [Fact]
