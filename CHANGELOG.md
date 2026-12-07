@@ -2,6 +2,10 @@
 
 All notable changes to `Glacier.Cli` are documented here.
 
+## v1.6.7
+
+- **Dependency Alignment:** Aligned `Glacier.Agent` (`1.7.1`), `Glacier.Inference` (`1.12.0`), `Glacier.MemEx` (`1.3.1`), `Glacier.Rag` (`1.4.6`), `Glacier.Serve` (`1.9.5`), and `Glacier.Tune` (`1.7.3`) dependencies; updated `M5bCliWiringTests` version floor assertions.
+
 ## v1.6.6
 
 - **Dependency Alignment:** Updated `Glacier.Agent` (`1.7.0`), `Glacier.Serve` (`1.9.4`), `Glacier.Tensor` (`1.2.0`), and `Glacier.Tune` (`1.7.2`).
