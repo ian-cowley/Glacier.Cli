@@ -1,14 +1,15 @@
-![GLACIER CLI Banner](docs/images/glacier_cli_banner.jpg)
+![Glacier.Cli Banner](assets/banner.jpg)
 
 # Glacier.Cli (`glacier`)
 
 [![NuGet CI](https://github.com/ian-cowley/Glacier.Cli/actions/workflows/publish-nuget.yml/badge.svg)](https://github.com/ian-cowley/Glacier.Cli/actions/workflows/publish-nuget.yml)
 [![NuGet Version](https://img.shields.io/nuget/v/Glacier.Cli.svg)](https://www.nuget.org/packages/Glacier.Cli/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![.NET 10](https://img.shields.io/badge/.NET-10.0-purple.svg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0891b2.svg)](LICENSE)
+![.NET 10+](https://img.shields.io/badge/.NET-10%2B-512bd4.svg)
 ![NativeAOT](https://img.shields.io/badge/NativeAOT-Compatible-brightgreen.svg)
+[![Website](https://img.shields.io/badge/Website-glaciersoftware.dev-06b6d4.svg)](https://glaciersoftware.dev/)
 
-`Glacier.Cli` (`v1.6.7`) provides the `glacier` global .NET 10 command-line tool for running local GGUF models, LoRA fine-tuning, adapter merging, GraphRAG querying, PagedAttention HTTP serving with `q8_0`/`auto` KV-cache quantization, HuggingFace downloads, `Glacier.MemEx`-backed autonomous agents (`Glacier.Agent 1.7.1`), and workspace security audits.
+`Glacier.Cli` (`v1.6.7`) provides the `glacier` global .NET 10+ command-line tool for running local GGUF models, LoRA fine-tuning, adapter merging, GraphRAG querying, PagedAttention HTTP serving with `q8_0`/`auto` KV-cache quantization, HuggingFace downloads, `Glacier.MemEx`-backed autonomous agents (`Glacier.Agent 1.7.1`), and workspace security audits.
 
 ---
 
