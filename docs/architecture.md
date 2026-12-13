@@ -7,6 +7,16 @@
 ## Command Dispatch & Library Integration
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {
+  'background': '#0f1014',
+  'primaryColor': '#181a20',
+  'primaryTextColor': '#e5e7eb',
+  'primaryBorderColor': '#06b6d4',
+  'lineColor': '#8b93a3',
+  'secondaryColor': '#131419',
+  'tertiaryColor': '#1e2028',
+  'fontFamily': 'Inter, Segoe UI, sans-serif'
+}}}%%
 flowchart TB
     Entry["Program.Main -> command switch"] --> Run["run / bench / devices / inspect / config (Glacier.Inference 1.12.0)"]
     Entry --> Tune["tune / merge / audit-adapter (Glacier.Tune 1.7.3)"]

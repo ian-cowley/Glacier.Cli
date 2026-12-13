@@ -5,100 +5,82 @@
 [![NuGet CI](https://github.com/ian-cowley/Glacier.Cli/actions/workflows/publish-nuget.yml/badge.svg)](https://github.com/ian-cowley/Glacier.Cli/actions/workflows/publish-nuget.yml)
 [![NuGet Version](https://img.shields.io/nuget/v/Glacier.Cli.svg)](https://www.nuget.org/packages/Glacier.Cli/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0891b2.svg)](LICENSE)
-![.NET 10+](https://img.shields.io/badge/.NET-10%2B-512bd4.svg)
-![NativeAOT](https://img.shields.io/badge/NativeAOT-Compatible-brightgreen.svg)
+[![.NET 10+](https://img.shields.io/badge/.NET-10%2B-512bd4.svg)](https://dotnet.microsoft.com/)
+[![Native AOT](https://img.shields.io/badge/Native%20AOT-Ready-brightgreen.svg)](https://learn.microsoft.com/dotnet/core/deploying/native-aot/)
 [![Website](https://img.shields.io/badge/Website-glaciersoftware.dev-06b6d4.svg)](https://glaciersoftware.dev/)
+[![Glacier Ecosystem](https://img.shields.io/badge/Glacier-Ecosystem-06b6d4.svg)](https://github.com/ian-cowley/Glacier.Ecosystem)
 
-`Glacier.Cli` (`v1.6.7`) provides the `glacier` global .NET 10+ command-line tool for running local GGUF models, LoRA fine-tuning, adapter merging, GraphRAG querying, PagedAttention HTTP serving with `q8_0`/`auto` KV-cache quantization, HuggingFace downloads, `Glacier.MemEx`-backed autonomous agents (`Glacier.Agent 1.7.1`), and workspace security audits.
+`Glacier.Cli` packages the Glacier AI, serving, fine-tuning, and retrieval stack into a single `glacier` command-line tool for `.NET 10+`. From one terminal binary, you can pull GGUF models from HuggingFace, chat interactively, start an OpenAI/Ollama server, run GraphRAG queries over local docs, fine-tune LoRA adapters, and audit repositories for secrets.
 
----
+Command dispatch uses a static `switch` without reflection or dynamic plugin scanning (`IsAotCompatible=true`, `EnableTrimAnalyzer=true`), wiring directly into `Glacier.Inference`, `Glacier.Serve`, `Glacier.Tune`, `Glacier.Rag`, `Glacier.Agent`, and `Glacier.MemEx`. GPU execution routes to NVIDIA CUDA, DirectML, Vulkan/HIP, or AMD XDNA 2 NPU sidecars (`--npu` / `auto-npu`) with automatic AVX-512 / AVX2 / NEON fallback.
 
-## Install
+![Glacier.Cli Overview](assets/overview.jpg)
 
-Via .NET 10 global tool:
+## Quick Start
+
+Install as a `.NET 10` global tool (or use `install.ps1` / `install.sh` for standalone binaries):
 
 ```bash
 dotnet tool install -g Glacier.Cli
 ```
 
-Or install standalone scripts on Windows PowerShell or Linux/macOS:
-
 ```powershell
+# Windows standalone installer
 irm https://raw.githubusercontent.com/ian-cowley/Glacier.Cli/main/install.ps1 | iex
 ```
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/ian-cowley/Glacier.Cli/main/install.sh | bash
-```
-
----
-
-## Quick Start
+Run common workflows from the command line:
 
 ```bash
-# 1. Download a GGUF model from HuggingFace
+# 1. Pull a GGUF model and run single-prompt or REPL inference
 glacier pull lmstudio-community/Meta-Llama-3.1-8B-Instruct-GGUF
+glacier run model.gguf "Explain KV caching concisely" --kv-precision auto
 
-# 2. Run interactive chat REPL or single-prompt inference
-glacier run model.gguf "Explain KV caching concisely"
-
-# 3. Serve OpenAI (/v1/chat/completions) and Ollama (/api/chat) APIs locally
+# 2. Serve OpenAI (/v1/chat/completions) and Ollama (/api/chat) APIs locally
 glacier serve model.gguf --host 127.0.0.1 --port 11434 --blocks 1024 --batch-size 16
 
-# 4. Query local documents with GraphRAG
+# 3. Query local docs with GraphRAG, or run an autonomous agent
 glacier rag --docs ./knowledge --model model.gguf --query "How are locks managed?"
+glacier agent --model model.gguf "Inspect available GPU accelerators"
 
-# 5. Fine-tune a LoRA adapter and merge into GGUF
+# 4. Fine-tune a LoRA adapter, merge to GGUF, and audit security hygiene
 glacier tune base.gguf --data train.jsonl --epochs 3 --rank 16 --out adapter.bin
 glacier merge base.gguf adapter.bin merged-model.gguf
-
-# 6. Run an autonomous agent or repository security audit
-glacier agent --model model.gguf "Inspect available GPU accelerators"
 glacier security-check .
 ```
 
----
+## Capabilities & Highlights
 
-## What You Can Do
+| Command Group | Subcommands | Key Features |
+| :--- | :--- | :--- |
+| **Inference & Serving** | `run`, `serve`, `pull`, `bench` | Streaming GGUF chat (`q8_0`/`auto` KV cache), continuous batching, `SleepMemoryService` & PeerBounce, `Range` downloader |
+| **Fine-Tuning** | `tune`, `merge`, `audit-adapter` | In-process ChatML LoRA training, `Q8_0` GGUF weight fusion (`0x41524F4C`), adapter header/EOF/norm validation |
+| **RAG & Agents** | `rag`, `agent`, `bounce` | Hybrid dense + CSR GraphRAG, `MemExEngine` episodic memory, `ConsultArchitectTool`, `--clavier-model`, OS-sandboxed critic proxy |
+| **Diagnostics & Hygiene** | `devices`, `config`, `inspect`, `security-check`, `verify-ecosystem` | GPU/SIMD probing, GGUF tensor bounds/NaN audits, Native AOT secret scanning, MSBuild package hygiene |
 
-| Command | Capability |
-| :--- | :--- |
-| `glacier run` | Streaming single-prompt generation or interactive REPL (`cuda`/`directml`/`cpu`, `--kv-precision q8_0`/`auto`, LoRA attach, `--split`) |
-| `glacier tune` | In-process LoRA fine-tuning from ChatML JSONL with optional `--merge` |
-| `glacier merge` | Multi-threaded fusion of LoRA delta weights (`0x41524F4C`) into GGUF (`Q8_0`) |
-| `glacier rag` | Hybrid dense vector + CSR knowledge-graph retrieval over local docs (with optional NPU embeddings) |
-| `glacier serve` | Continuous-batching PagedAttention HTTP server (`--kv-precision q8_0`/`auto`, HOPE+`Glacier.MemEx` sleep consolidation, `MemEx.Gateway`-compatible `/v1/sleep/*` & `/api/sleep/*` endpoints, PeerBounce) |
-| `glacier bounce` | Standalone Peer Critic + OS-sandboxed compiler verification proxy (`--npu-critic`, `--harness`) |
-| `glacier pull` | Multi-connection `Range` GGUF downloader with `HF_TOKEN` auth, `.part` resume, SHA-256 & header checks |
-| `glacier agent` | Multi-step autonomous `AgentExecutionEngine` loop (`Glacier.Agent 1.7.1`, `ConsultArchitectTool` support, `Glacier.MemEx 1.3.1` episodic memory with NPU or `FastHashEmbeddingModel` fallback, `--clavier-model`) |
-| `glacier devices` | Enumerate GPUs, VRAM, and CPU SIMD capabilities |
-| `glacier inspect` | Print GGUF metadata/tensors and run `--audit` bounds/NaN/dequantization integrity checks |
-| `glacier audit-adapter` | Verify binary LoRA adapter headers, EOF alignment, norms, and non-zero LoRA-B coverage |
-| `glacier bench` | Benchmark cold load, prefill tok/s, and decode tok/s on a GGUF model (`--kv-precision q8_0`/`auto`) |
-| `glacier config` | View or update persistent acceleration settings |
-| `glacier security-check` | Scan files and `.github` workflows for exposed credentials, tokens, and private keys |
-| `glacier verify-ecosystem` | Audit MSBuild cross-repo references, retired package IDs, and secret hygiene |
+## Go Deeper
 
----
+- [Getting Started Tutorial](docs/tutorials/01_getting_started.md) — Install `glacier`, probe hardware, and serve your first model
+- [Command Reference Manual](docs/manual.md) — Exact flags and defaults for all 15 `glacier` subcommands
+- [Architecture](docs/architecture.md) — Command dispatch, Native AOT wiring, and dual Project/NuGet resolution
+- [Benchmarks](docs/benchmarks.md) — Measured CLI subcommand timings and underlying subsystem throughput
+- [Changelog](CHANGELOG.md) — Release history (`v1.5.0` – `v1.6.10`)
 
-## Platform & Compatibility
+## Part of the Glacier Ecosystem
 
-- **Runtime:** .NET 10 (`net10.0`), `ToolCommandName = glacier`, Native AOT and trimmer compatible. Aligned in `v1.6.7` against `Glacier.Inference 1.12.0`, `Glacier.Serve 1.9.5`, `Glacier.Agent 1.7.1`, `Glacier.MemEx 1.3.1`, `Glacier.Rag 1.4.6`, and `Glacier.Tune 1.7.3`.
-- **Hardware Acceleration:** NVIDIA CUDA, DirectML, Vulkan/HIP (via `Glacier.Gpu` / `Glacier.Inference`), AMD XDNA 2 NPU sidecar discovery (`--npu` / `auto-npu`), and AVX-512 / AVX2 / NEON CPU SIMD.
-- **Model Formats:** GGUF (`Q4_K_M`, `Q5_K_M`, `Q6_K`, `Q8_0`, `Q4_0`, `MXFP4`, `F16`, `F32`) across Llama 3/3.1/3.2/3.3, Phi-3/4, DeepSeek-V2/V3/R1, Mistral, Qwen 2/2.5, and Gemma architectures.
+`Glacier.Cli` is the terminal entry point for the **[Glacier Ecosystem](https://github.com/ian-cowley/Glacier.Ecosystem)**, unifying its libraries behind one CLI:
 
----
+- [Glacier.Inference](https://github.com/ian-cowley/Glacier.Inference) — GGUF, MoE, and PagedAttention inference runtime
+- [Glacier.Serve](https://github.com/ian-cowley/Glacier.Serve) — Continuous-batching OpenAI/Ollama HTTP server & PeerBounce
+- [Glacier.Rag](https://github.com/ian-cowley/Glacier.Rag) — In-process dense + CSR GraphRAG engine
+- [Glacier.Agent](https://github.com/ian-cowley/Glacier.Agent) — Autonomous tool loops, MCP transport, and OS sandboxing
+- [Glacier.Tune](https://github.com/ian-cowley/Glacier.Tune) — In-process LoRA fine-tuning and GGUF weight merging
 
-## Documentation
+## Credits & Support
 
-- [Command Reference Manual](docs/manual.md) — Exact flags and options for all 15 `glacier` subcommands
-- [Architecture](docs/architecture.md) — Subsystem wiring across the Glacier library stack and Native AOT dispatch
-- [Changelog](CHANGELOG.md) — Version history (`v1.5.0` through `v1.6.7`)
+Created by **Ian Cowley** — **[Glacier Software](https://glaciersoftware.dev/)** · Developed with Antigravity (Google DeepMind) and Claude · [MIT License](LICENSE)
 
----
-
-## License & Credits
-
-Licensed under the [MIT License](LICENSE).
-
-Developed by Ian Cowley, Antigravity (Google DeepMind) and Claude.
+- **Website & Docs:** [glaciersoftware.dev](https://glaciersoftware.dev/)
+- **All Repositories:** [github.com/ian-cowley](https://github.com/ian-cowley)
+- **GitHub Sponsors:** [github.com/sponsors/ian-cowley](https://github.com/sponsors/ian-cowley)
+- **Buy Me a Coffee:** [buymeacoffee.com/glaciersoftware](https://buymeacoffee.com/glaciersoftware)
