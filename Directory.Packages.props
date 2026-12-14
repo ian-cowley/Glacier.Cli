@@ -17,12 +17,12 @@
     <PackageVersion Include="Glacier.MemEx" Version="1.6.1" />
     <PackageVersion Include="Glacier.Polaris" Version="1.2.7" />
     <PackageVersion Include="Glacier.Rag" Version="1.6.0" />
-    <PackageVersion Include="Glacier.Serve" Version="1.9.9" />
+    <PackageVersion Include="Glacier.Serve" Version="1.11.0" />
     <PackageVersion Include="Glacier.Tensor" Version="1.4.1" />
     <PackageVersion Include="Glacier.Tune" Version="1.9.0" />
     <PackageVersion Include="Glacier.Vector" Version="1.5.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 </Project>
