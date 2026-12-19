@@ -702,7 +702,11 @@ public static class RagCommandHandler
                 forwarded.Headers.TryAddWithoutValidation(header.Key, header.Value);
             }
 
-            forwarded.Headers.Authorization = bearerAuth;
+            if (request.RequestUri is { } uri &&
+                (uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) || uri.IsLoopback))
+            {
+                forwarded.Headers.Authorization = bearerAuth;
+            }
             return innerClient.SendAsync(forwarded, cancellationToken);
         }
     }

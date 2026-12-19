@@ -362,6 +362,15 @@ public static class VerifyEcosystemCommandHandler
                     }
                     if (name.StartsWith('.') && !string.Equals(name, ".github", StringComparison.OrdinalIgnoreCase))
                         continue;
+                    try
+                    {
+                        if ((File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0)
+                            continue;
+                    }
+                    catch
+                    {
+                        continue;
+                    }
                     stack.Push(entry);
                 }
                 else if (IsAuditableMsBuildFile(name))
@@ -525,8 +534,7 @@ public static class VerifyEcosystemCommandHandler
 
     private static bool HasDirectLocalGateCondition(string condition) =>
         condition.Contains("UseLocalProjectReferences", StringComparison.OrdinalIgnoreCase) ||
-        condition.Contains("Exists(", StringComparison.OrdinalIgnoreCase) ||
-        condition.Contains("Release", StringComparison.OrdinalIgnoreCase);
+        condition.Contains("Exists(", StringComparison.OrdinalIgnoreCase);
 
     private static bool HasEffectiveLocalGate(string effectiveCondition, Dictionary<string, string> localGuardProps)
     {

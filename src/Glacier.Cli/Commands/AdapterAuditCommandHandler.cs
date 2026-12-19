@@ -302,13 +302,13 @@ public static class AdapterAuditCommandHandler
                 int dim1;
                 try
                 {
-                    name = reader.ReadString();
+                    name = ReadBoundedString(reader, 4096);
                     dim0 = reader.ReadInt32();
                     dim1 = reader.ReadInt32();
                 }
-                catch (EndOfStreamException)
+                catch (Exception ex) when (ex is EndOfStreamException or InvalidDataException)
                 {
-                    failures.Add($"Premature EOF reading tensor header at index {tIdx}.");
+                    failures.Add($"Invalid or truncated tensor header at index {tIdx}: {ex.Message}");
                     break;
                 }
 
@@ -318,9 +318,20 @@ public static class AdapterAuditCommandHandler
                     break;
                 }
 
-                long elemCount = (long)dim0 * dim1;
-                long payloadBytes = elemCount * 4L;
-                if (fs.Position + payloadBytes > fileSize)
+                long elemCount;
+                long payloadBytes;
+                try
+                {
+                    elemCount = checked((long)dim0 * dim1);
+                    payloadBytes = checked(elemCount * 4L);
+                }
+                catch (OverflowException)
+                {
+                    failures.Add($"Tensor '{name}' dimensions [{dim0}x{dim1}] overflow byte length at index {tIdx}.");
+                    break;
+                }
+
+                if (payloadBytes > fileSize - fs.Position)
                 {
                     failures.Add($"Tensor '{name}' payload ({payloadBytes:N0} bytes) exceeds EOF at index {tIdx}.");
                     break;
@@ -537,6 +548,28 @@ public static class AdapterAuditCommandHandler
             projection = parts[2];
             matrixKind = parts[3];
         }
+    }
+
+    private static string ReadBoundedString(BinaryReader reader, int maxBytes)
+    {
+        int length = 0;
+        int shift = 0;
+        while (shift < 35)
+        {
+            byte b = reader.ReadByte();
+            length |= (b & 0x7F) << shift;
+            if ((b & 0x80) == 0)
+            {
+                if (length < 0 || length > maxBytes)
+                    throw new InvalidDataException($"Tensor name length {length} exceeds cap {maxBytes}.");
+                byte[] bytes = reader.ReadBytes(length);
+                if (bytes.Length != length)
+                    throw new EndOfStreamException("Unexpected EOF reading tensor name.");
+                return Encoding.UTF8.GetString(bytes);
+            }
+            shift += 7;
+        }
+        throw new InvalidDataException("Malformed 7-bit encoded string length.");
     }
 
     private static bool ReadExact(Stream s, Span<byte> buffer)
