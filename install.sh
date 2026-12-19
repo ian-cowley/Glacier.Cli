@@ -2,6 +2,8 @@
 # Glacier CLI Automated Installer for Linux and macOS
 set -euo pipefail
 
+VERSION="${GLACIER_VERSION:-latest}"
+EXPECTED_SHA256="${GLACIER_SHA256:-}"
 INSTALL_DIR="${HOME}/.glacier/bin"
 EXE_TARGET="${INSTALL_DIR}/glacier"
 
@@ -28,7 +30,21 @@ case "${UNAME_M}" in
         ;;
 esac
 
-DOWNLOAD_URL="https://github.com/ian-cowley/Glacier.Cli/releases/latest/download/glacier-${OS_ID}-${ARCH_ID}.tar.gz"
+ASSET_NAME="glacier-${OS_ID}-${ARCH_ID}.tar.gz"
+if [ "${VERSION}" = "latest" ]; then
+    BASE_URL="https://github.com/ian-cowley/Glacier.Cli/releases/latest/download"
+else
+    if [[ ! "${VERSION}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+        echo "Error: invalid version '${VERSION}'." >&2
+        exit 1
+    fi
+    TAG="${VERSION}"
+    [[ "${TAG}" == v* ]] || TAG="v${TAG}"
+    BASE_URL="https://github.com/ian-cowley/Glacier.Cli/releases/download/${TAG}"
+fi
+
+DOWNLOAD_URL="${BASE_URL}/${ASSET_NAME}"
+CHECKSUMS_URL="${BASE_URL}/SHA256SUMS.txt"
 
 echo "======================================================================"
 echo "  GLACIER CLI: Pure C# .NET 10 AI Platform (${OS_ID}-${ARCH_ID})"
@@ -36,18 +52,61 @@ echo "======================================================================"
 
 mkdir -p "${INSTALL_DIR}"
 
-echo ""
-echo "[1/3] Downloading latest Glacier CLI..."
-TMP_TAR=$(mktemp /tmp/glacier.XXXXXX.tar.gz)
-trap 'rm -f "${TMP_TAR}"' EXIT
+TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/glacier.XXXXXX")
+trap 'rm -rf "${TMP_DIR}"' EXIT
+TMP_TAR="${TMP_DIR}/${ASSET_NAME}"
+TMP_SUMS="${TMP_DIR}/SHA256SUMS.txt"
 
-if ! curl -fsSL "${DOWNLOAD_URL}" -o "${TMP_TAR}"; then
-    echo "Release archive not available for ${OS_ID}-${ARCH_ID}. Installing via .NET Global Tool..."
-    dotnet tool update -g Glacier.Cli || dotnet tool install -g Glacier.Cli
-    exit 0
+echo ""
+echo "[1/3] Downloading Glacier CLI (${VERSION})..."
+if ! curl --proto '=https' --tlsv1.2 -fsSL "${DOWNLOAD_URL}" -o "${TMP_TAR}"; then
+    echo "Release archive download failed for ${OS_ID}-${ARCH_ID}." >&2
+    exit 1
 fi
 
-tar -xzf "${TMP_TAR}" -C "${INSTALL_DIR}"
+if [ -z "${EXPECTED_SHA256}" ]; then
+    if ! curl --proto '=https' --tlsv1.2 -fsSL "${CHECKSUMS_URL}" -o "${TMP_SUMS}"; then
+        echo "Error: failed to download SHA256SUMS.txt for verification." >&2
+        exit 1
+    fi
+    EXPECTED_SHA256=$(awk -v asset="${ASSET_NAME}" '$2 == asset || $2 == "*"asset { print $1; exit }' "${TMP_SUMS}")
+    if [ -z "${EXPECTED_SHA256}" ]; then
+        echo "Error: SHA256SUMS.txt does not contain an entry for ${ASSET_NAME}." >&2
+        exit 1
+    fi
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+    ACTUAL_SHA256=$(sha256sum "${TMP_TAR}" | awk '{print $1}')
+elif command -v shasum >/dev/null 2>&1; then
+    ACTUAL_SHA256=$(shasum -a 256 "${TMP_TAR}" | awk '{print $1}')
+else
+    echo "Error: sha256sum or shasum is required to verify download integrity." >&2
+    exit 1
+fi
+
+if [ "${ACTUAL_SHA256,,}" != "${EXPECTED_SHA256,,}" ]; then
+    echo "Error: SHA-256 verification failed for ${ASSET_NAME} (expected ${EXPECTED_SHA256}, actual ${ACTUAL_SHA256})." >&2
+    exit 1
+fi
+echo "  ✓ SHA-256 verified (${ACTUAL_SHA256})."
+
+# Reject path traversal, absolute paths, and symlink/hardlink entries before extraction.
+while IFS= read -r entry; do
+    case "${entry}" in
+        /*|*../*|../*|*/..)
+            echo "Error: unsafe path in archive: ${entry}" >&2
+            exit 1
+            ;;
+    esac
+done < <(tar -tzf "${TMP_TAR}")
+
+if tar -tvzf "${TMP_TAR}" | grep -qE '^[lh]'; then
+    echo "Error: refusing to extract archive containing symlinks or hardlinks." >&2
+    exit 1
+fi
+
+tar -xzf "${TMP_TAR}" -C "${INSTALL_DIR}" --no-same-owner
 chmod +x "${EXE_TARGET}"
 
 echo "[2/3] Configuring PATH in shell profiles..."

@@ -43,6 +43,14 @@ scratch/
 [Tt]est[Rr]esults/
 
 # Secrets and local configuration
+*.vault
+.vault_pass
+*.key
+*.pem
+*.pfx
+*.p12
+*.secret*
 appsettings*.json
 !appsettings.template.json
 *.env*
+!.env.example

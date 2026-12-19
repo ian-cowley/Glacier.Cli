@@ -477,10 +477,20 @@ public static class GgufAuditCommandHandler
     private static GgufProbeResult ProbeTensorValues(FileStream fs, ulong tensorDataOffset, GgufTensorAuditEntry tensor)
     {
         ulong elementCount = 1;
-        for (int i = 0; i < tensor.Dimensions.Length; i++)
-            elementCount *= tensor.Dimensions[i];
+        long absOffset;
+        try
+        {
+            for (int i = 0; i < tensor.Dimensions.Length; i++)
+                elementCount = checked(elementCount * tensor.Dimensions[i]);
 
-        long absOffset = checked((long)(tensorDataOffset + tensor.Offset));
+            absOffset = checked((long)checked(tensorDataOffset + tensor.Offset));
+        }
+        catch (OverflowException)
+        {
+            return new GgufProbeResult(tensor.Name, tensor.Type, 0, 0, 0, 0, 0, 0, 0, false);
+        }
+        if (absOffset < 0 || absOffset > fs.Length)
+            return new GgufProbeResult(tensor.Name, tensor.Type, 0, 0, 0, 0, 0, 0, 0, false);
         fs.Position = absOffset;
 
         Span<float> vals = stackalloc float[256];

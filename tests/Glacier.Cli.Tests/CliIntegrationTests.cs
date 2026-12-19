@@ -240,6 +240,7 @@ public class CliIntegrationTests
 
         string partFile = Path.Combine(tempOut, "valid.gguf.part");
         await File.WriteAllBytesAsync(partFile, Encoding.ASCII.GetBytes("GG"));
+        await File.WriteAllTextAsync(partFile + ".meta", "https://example.invalid/valid.gguf", Encoding.UTF8);
 
         var sw = new StringWriter();
         var origOut = Console.Out;

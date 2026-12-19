@@ -193,15 +193,19 @@ public static partial class SecurityCheckCommandHandler
     {
         var findings = new List<SecurityFinding>();
         int scanned = 0;
+        int skippedEntries = 0;
 
         if (File.Exists(targetPath))
         {
             var fi = new FileInfo(targetPath);
-            if (!ShouldSkipFile(fi.Name, fi.Extension))
+            if (!ShouldSkipFile(fi.Name, fi.Extension) && (fi.Attributes & FileAttributes.ReparsePoint) == 0)
             {
-                ScanFile(fi.FullName, fi.Name, findings);
+                if (!ScanFile(fi.FullName, fi.Name, findings))
+                    skippedEntries++;
                 scanned = 1;
             }
+            if (skippedEntries > 0)
+                Console.Error.WriteLine($"[SECURITY] Warning: skipped {skippedEntries} unreadable file(s) or directory(ies).");
             return new SecurityScanSummary(scanned, findings);
         }
 
@@ -214,19 +218,28 @@ public static partial class SecurityCheckCommandHandler
             string dir = stack.Pop();
             IEnumerable<string> subDirs;
             try { subDirs = Directory.EnumerateDirectories(dir); }
-            catch { continue; }
+            catch { skippedEntries++; continue; }
 
             foreach (string sub in subDirs)
             {
                 string name = Path.GetFileName(sub);
                 if (ShouldSkipDirectory(name, includeScratch))
                     continue;
+                try
+                {
+                    if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0)
+                    {
+                        skippedEntries++;
+                        continue;
+                    }
+                }
+                catch { skippedEntries++; continue; }
                 stack.Push(sub);
             }
 
             IEnumerable<string> files;
             try { files = Directory.EnumerateFiles(dir); }
-            catch { continue; }
+            catch { skippedEntries++; continue; }
 
             foreach (string file in files)
             {
@@ -234,12 +247,25 @@ public static partial class SecurityCheckCommandHandler
                 string ext = Path.GetExtension(file);
                 if (ShouldSkipFile(name, ext))
                     continue;
+                try
+                {
+                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                    {
+                        skippedEntries++;
+                        continue;
+                    }
+                }
+                catch { skippedEntries++; continue; }
 
                 string rel = Path.GetRelativePath(rootFull, file);
-                ScanFile(file, rel, findings);
+                if (!ScanFile(file, rel, findings))
+                    skippedEntries++;
                 scanned++;
             }
         }
+
+        if (skippedEntries > 0)
+            Console.Error.WriteLine($"[SECURITY] Warning: skipped {skippedEntries} unreadable or reparse-point entry(ies).");
 
         return new SecurityScanSummary(scanned, findings);
     }
@@ -304,7 +330,7 @@ public static partial class SecurityCheckCommandHandler
         return false;
     }
 
-    private static void ScanFile(string fullPath, string relativePath, List<SecurityFinding> findings)
+    private static bool ScanFile(string fullPath, string relativePath, List<SecurityFinding> findings)
     {
         bool isEnvOrYaml = IsEnvOrYamlFile(fullPath);
 
@@ -312,7 +338,7 @@ public static partial class SecurityCheckCommandHandler
         {
             Encoding? encoding = DetectTextEncoding(fullPath, out bool isBinary);
             if (isBinary || encoding == null)
-                return;
+                return true;
 
             using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536);
             using var reader = new StreamReader(fs, encoding, detectEncodingFromByteOrderMarks: true);
@@ -324,10 +350,11 @@ public static partial class SecurityCheckCommandHandler
                 lineNo++;
                 ScanLine(line, lineNo, relativePath, isEnvOrYaml, findings);
             }
+            return true;
         }
         catch
         {
-            // Skip unreadable locked files cleanly
+            return false;
         }
     }
 
@@ -422,9 +449,9 @@ public static partial class SecurityCheckCommandHandler
                 continue;
 
             string raw = m.Value.Trim();
-            string redacted = raw.Length > 12
+            string redacted = raw.Length >= 24
                 ? $"{raw[..8]}...{raw[^4..]}"
-                : "[REDACTED]";
+                : $"[REDACTED] ({raw.Length} chars)";
             findings.Add(new SecurityFinding(relativePath, lineNo, secretType, redacted));
         }
     }

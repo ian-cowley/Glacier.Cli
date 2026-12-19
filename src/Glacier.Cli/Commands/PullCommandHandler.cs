@@ -143,20 +143,47 @@ public static class PullCommandHandler
 
             if (string.IsNullOrEmpty(repoFile))
             {
+                if (!IsValidHuggingFaceRepo(repo))
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.Error.WriteLine($"Error: Invalid HuggingFace repository identifier '{repo}'. Expected '<owner>/<name>'.");
+                    Console.ResetColor();
+                    return 1;
+                }
                 Console.WriteLine($"[Glacier.Pull] Resolving GGUF files in repository: {repo}...");
                 repoFile = await ResolveDefaultGgufFileAsync(http, repo, hfToken, cancellationToken).ConfigureAwait(false);
                 if (string.IsNullOrEmpty(repoFile))
                 {
                     Console.ForegroundColor = ConsoleColor.Red;
-                    Console.WriteLine($"Error: No GGUF file found in repository '{repo}'. Specify with --file <filename>.");
+                    Console.Error.WriteLine($"Error: No GGUF file found in repository '{repo}'. Specify with --file <filename>.");
                     Console.ResetColor();
                     return 1;
                 }
             }
+            else if (!IsValidHuggingFaceRepo(repo))
+            {
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.Error.WriteLine($"Error: Invalid HuggingFace repository identifier '{repo}'. Expected '<owner>/<name>'.");
+                Console.ResetColor();
+                return 1;
+            }
 
-            downloadUrl = $"https://huggingface.co/{repo}/resolve/main/{Uri.EscapeDataString(repoFile).Replace("%2F", "/")}";
+            string[] repoParts = repo.Split('/', 2);
+            string escapedRepo = $"{Uri.EscapeDataString(repoParts[0])}/{Uri.EscapeDataString(repoParts[1])}";
+            downloadUrl = $"https://huggingface.co/{escapedRepo}/resolve/main/{Uri.EscapeDataString(repoFile).Replace("%2F", "/")}";
             rawFileName = repoFile;
         }
+
+        if (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out Uri? downloadUri) ||
+            (downloadUri.Scheme != Uri.UriSchemeHttps && downloadUri.Scheme != Uri.UriSchemeHttp))
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.Error.WriteLine($"Error: Unsupported download URL scheme in '{downloadUrl}'.");
+            Console.ResetColor();
+            return 1;
+        }
+
+        string? effectiveHfToken = ShouldAttachBearerToken(downloadUri) ? hfToken : null;
 
         string destPath;
         try
@@ -166,12 +193,13 @@ public static class PullCommandHandler
         catch (ArgumentException ex)
         {
             Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine($"Error: {ex.Message}");
+            Console.Error.WriteLine($"Error: {ex.Message}");
             Console.ResetColor();
             return 1;
         }
 
         string partPath = destPath + ".part";
+        string metaPath = partPath + ".meta";
 
         Console.ForegroundColor = ConsoleColor.Cyan;
         Console.WriteLine("╔═══════════════════════════════════════════════════════════════════════════════╗");
@@ -182,7 +210,19 @@ public static class PullCommandHandler
         Console.WriteLine($"  Source URL:  {downloadUrl}");
         Console.WriteLine($"  Destination: {destPath}\n");
 
-        long existingOffset = File.Exists(partPath) ? new FileInfo(partPath).Length : 0L;
+        long existingOffset = 0L;
+        if (File.Exists(partPath))
+        {
+            if (CanResumeFromSidecar(metaPath, downloadUrl))
+            {
+                existingOffset = new FileInfo(partPath).Length;
+            }
+            else
+            {
+                TryDeleteCorruptPart(partPath);
+                TryDeleteCorruptPart(metaPath);
+            }
+        }
         var sw = Stopwatch.StartNew();
 
         bool downloadedParallel = false;
@@ -194,18 +234,19 @@ public static class PullCommandHandler
                 partPath,
                 opts.ParallelConnections,
                 parallelThresholdBytes,
-                hfToken,
+                effectiveHfToken,
                 cancellationToken).ConfigureAwait(false);
         }
 
         if (!downloadedParallel)
         {
+            WriteResumeSidecar(metaPath, downloadUrl);
             await DownloadSequentialResumableAsync(
                 http,
                 downloadUrl,
                 partPath,
                 existingOffset,
-                hfToken,
+                effectiveHfToken,
                 cancellationToken).ConfigureAwait(false);
         }
 
@@ -254,6 +295,7 @@ public static class PullCommandHandler
         }
 
         File.Move(partPath, destPath, overwrite: true);
+        TryDeleteCorruptPart(metaPath);
 
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine($"\n✓ Download complete & GGUF header verified in {sw.Elapsed.TotalSeconds:F1}s ({finalLength / 1e9:F2} GB)!");
@@ -308,6 +350,10 @@ public static class PullCommandHandler
             Trace.TraceWarning($"[Glacier.Pull] Parallel HEAD probe fell back to sequential download: {ex.Message}");
             return false;
         }
+
+        const long maxDownloadBytes = 256L * 1024L * 1024L * 1024L;
+        if (totalLength <= 0 || totalLength > maxDownloadBytes)
+            return false;
 
         using (var fs = new FileStream(partPath, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite, 4096, useAsync: true))
         {
@@ -364,7 +410,12 @@ public static class PullCommandHandler
             req.Headers.Range = new RangeHeaderValue(start, end);
 
             using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            res.EnsureSuccessStatusCode();
+            if (res.StatusCode != HttpStatusCode.PartialContent)
+                throw new HttpRequestException($"Expected HTTP 206 Partial Content for range [{start}..{end}], received {(int)res.StatusCode} {res.StatusCode}.");
+
+            ContentRangeHeaderValue? cr = res.Content.Headers.ContentRange;
+            if (cr is null || cr.From != start || cr.To != end)
+                throw new InvalidDataException($"Server returned mismatched Content-Range '{cr}' for requested range [{start}..{end}].");
 
             using Stream body = await res.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             long writeOffset = start;
@@ -540,6 +591,53 @@ public static class PullCommandHandler
         return destPath;
     }
 
+    private static bool IsValidHuggingFaceRepo(string repo)
+    {
+        if (string.IsNullOrWhiteSpace(repo)) return false;
+        int slash = repo.IndexOf('/');
+        if (slash <= 0 || slash == repo.Length - 1 || repo.IndexOf('/', slash + 1) >= 0) return false;
+        static bool ValidSeg(ReadOnlySpan<char> seg)
+        {
+            if (seg.IsEmpty || seg is "." or "..") return false;
+            for (int i = 0; i < seg.Length; i++)
+            {
+                char c = seg[i];
+                if (!char.IsAsciiLetterOrDigit(c) && c != '.' && c != '_' && c != '-')
+                    return false;
+            }
+            return true;
+        }
+        return ValidSeg(repo.AsSpan(0, slash)) && ValidSeg(repo.AsSpan(slash + 1));
+    }
+
+    private static bool ShouldAttachBearerToken(Uri uri) =>
+        uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) || uri.IsLoopback;
+
+    private static bool CanResumeFromSidecar(string metaPath, string downloadUrl)
+    {
+        if (!File.Exists(metaPath)) return false;
+        try
+        {
+            string stored = File.ReadAllText(metaPath, Encoding.UTF8).Trim();
+            return string.Equals(stored, downloadUrl, StringComparison.Ordinal);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    private static void WriteResumeSidecar(string metaPath, string downloadUrl)
+    {
+        try
+        {
+            File.WriteAllText(metaPath, downloadUrl, Encoding.UTF8);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
     private static string? ResolveHuggingFaceToken()
     {
         string? token = Environment.GetEnvironmentVariable("HF_TOKEN");
@@ -573,7 +671,9 @@ public static class PullCommandHandler
     {
         try
         {
-            string apiUrl = $"https://huggingface.co/api/models/{repo}";
+            string[] repoParts = repo.Split('/', 2);
+            string escapedRepo = $"{Uri.EscapeDataString(repoParts[0])}/{Uri.EscapeDataString(repoParts[1])}";
+            string apiUrl = $"https://huggingface.co/api/models/{escapedRepo}";
             using var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
             request.Headers.UserAgent.ParseAdd("Glacier-Cli/1.1");
             if (!string.IsNullOrWhiteSpace(hfToken))
