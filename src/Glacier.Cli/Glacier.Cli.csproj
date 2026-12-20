@@ -12,8 +12,8 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>glacier</ToolCommandName>
     <PackageId>Glacier.Cli</PackageId>
-    <Version>1.6.10</Version>
-    <PackageReleaseNotes>v1.6.10: Aligned Glacier.Agent 1.9.0 and Glacier.Serve 1.9.9 dependencies.</PackageReleaseNotes>
+    <Version>1.6.11</Version>
+    <PackageReleaseNotes>v1.6.11: Added --json-events NDJSON streaming (Native AOT source-gen AgentEventsJsonContext, strict LF line endings, DataJson 64K cap, broken-pipe safety), bounded --prompt-file/--stdin UTF-8 byte and char caps, strict incomplete/failure run reporting, and Bearer plain-HTTP endpoint guards.</PackageReleaseNotes>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsAotCompatible>true</IsAotCompatible>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
