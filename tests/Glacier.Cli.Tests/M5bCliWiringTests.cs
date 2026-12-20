@@ -236,7 +236,7 @@ public sealed class M5bCliWiringTests : IDisposable
         engine.LoadLoraAdapter("reviewer", loraReviewer);
         engine.AttachSleepMemory(sleepMemory);
 
-        using var bounceHttp = new HttpClient();
+        using var bounceHttp = new HttpClient(new HttpClientHandler { UseProxy = false });
         var verifier = new SandboxedProcessBounceVerifier(harnessExePath: null);
         var bounceService = new PeerBounceService(bounceHttp, verifier, $"http://127.0.0.1:{port}");
 
@@ -250,7 +250,7 @@ public sealed class M5bCliWiringTests : IDisposable
         await app.StartAsync(cts.Token);
         try
         {
-            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+            using var client = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
 
             Assert.Equal(KvCachePrecision.Q8_0, engine.KvPrecision);
 
@@ -472,6 +472,41 @@ public sealed class M5bCliWiringTests : IDisposable
         string isolatedDir = Path.Combine(_tempDir, "isolated");
         Directory.CreateDirectory(isolatedDir);
         Assert.Null(BounceCommandHandler.ResolveDefaultHarnessPath(isolatedDir, isolatedDir));
+    }
+
+    [Fact]
+    public async Task AgentCommand_JsonEventsPromptFileAndBearerGuard_WireCleanly()
+    {
+        string promptPath = Path.Combine(_tempDir, "prompt.txt");
+        await File.WriteAllTextAsync(promptPath, "CALL ping: {}\n");
+
+        var origOut = Console.Out;
+        using var outWriter = new StringWriter { NewLine = "\r\n" };
+        Console.SetOut(outWriter);
+        try
+        {
+            int okCode = await AgentCommandHandler.ExecuteAsync(["--json-events", "--prompt-file", promptPath]);
+            Assert.Equal(0, okCode);
+            string okRaw = outWriter.ToString();
+            Assert.DoesNotContain("\r", okRaw, StringComparison.Ordinal);
+            Assert.EndsWith("\n", okRaw, StringComparison.Ordinal);
+
+            outWriter.GetStringBuilder().Clear();
+            int rejectCode = await AgentCommandHandler.ExecuteAsync(
+                ["--json-events", "--endpoint", "http://example.com/v1", "--model", "qwen3", "--api-key", "sk-test", "hi"]);
+            Assert.Equal(1, rejectCode);
+            string rejectRaw = outWriter.ToString();
+            Assert.DoesNotContain("\r", rejectRaw, StringComparison.Ordinal);
+            string[] lines = rejectRaw.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(2, lines.Length);
+            using JsonDocument last = JsonDocument.Parse(lines[^1]);
+            Assert.Equal(AgentJsonEventTypes.RunComplete, last.RootElement.GetProperty("type").GetString());
+            Assert.False(last.RootElement.GetProperty("success").GetBoolean());
+        }
+        finally
+        {
+            Console.SetOut(origOut);
+        }
     }
 
     private static int GetAvailablePort()
