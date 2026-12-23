@@ -903,7 +903,7 @@ public sealed class AgentJsonEventsTests
     [InlineData("http://127.0.0.1:8080/v1", true)]
     [InlineData("http://[::1]:8080/v1", true)]
     [InlineData("http://api.example.com/v1", false)]
-    [InlineData("http://192.168.1.50:8080/v1", false)]
+    [InlineData("http://192.0.2.50:8080/v1", false)]
     [InlineData("http://localhost.evil.com:8080/v1", false)]
     [InlineData("http://127.0.0.1.nip.io:8080/v1", false)]
     [InlineData("http://0.0.0.0:8080/v1", false)]
@@ -915,7 +915,7 @@ public sealed class AgentJsonEventsTests
 
     [Theory]
     [InlineData("http://api.example.com/v1")]
-    [InlineData("http://192.168.1.50:8080/v1")]
+    [InlineData("http://192.0.2.50:8080/v1")]
     [InlineData("http://localhost.evil.com:8080/v1")]
     [InlineData("http://0.0.0.0:8080/v1")]
     public async Task ExecuteAsync_WithApiKeyAndPlainHttpNonLoopback_RejectsWithoutSendingRequest(string endpoint)
