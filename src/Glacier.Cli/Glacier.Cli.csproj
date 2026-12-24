@@ -12,8 +12,9 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>glacier</ToolCommandName>
     <PackageId>Glacier.Cli</PackageId>
-    <Version>1.6.11</Version>
-    <PackageReleaseNotes>v1.6.11: Added --json-events NDJSON streaming (Native AOT source-gen AgentEventsJsonContext, strict LF line endings, DataJson 64K cap, broken-pipe safety), bounded --prompt-file/--stdin UTF-8 byte and char caps, strict incomplete/failure run reporting, and Bearer plain-HTTP endpoint guards.</PackageReleaseNotes>
+    <Version>1.6.12</Version>
+    <PackageReleaseNotes>v1.6.12: Added standalone Qwen3-TTS-12Hz-1.7B serving (--tts-model, --tts-reference-wav, --tts-device auto|cuda|hip|rocm|metal|cpu) with active Talker/Decoder backend logging; aligned Glacier.Inference 1.16.2, Glacier.Media 1.4.0, and Glacier.Serve 1.12.2.
+v1.6.11: Added --json-events NDJSON streaming (Native AOT source-gen AgentEventsJsonContext, strict LF line endings, DataJson 64K cap, broken-pipe safety), bounded --prompt-file/--stdin UTF-8 byte and char caps, strict incomplete/failure run reporting, and Bearer plain-HTTP endpoint guards.</PackageReleaseNotes>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsAotCompatible>true</IsAotCompatible>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
@@ -47,6 +48,9 @@
 
     <ProjectReference Include="../../../Glacier.Serve/src/Glacier.Serve/Glacier.Serve.csproj" Condition="Exists('../../../Glacier.Serve/src/Glacier.Serve/Glacier.Serve.csproj') and '$(UseLocalProjectReferences)' != 'false'" />
     <PackageReference Include="Glacier.Serve" Condition="!Exists('../../../Glacier.Serve/src/Glacier.Serve/Glacier.Serve.csproj') or '$(UseLocalProjectReferences)' == 'false'" />
+
+    <ProjectReference Include="../../../Glacier.Media/src/Glacier.Media/Glacier.Media.csproj" Condition="Exists('../../../Glacier.Media/src/Glacier.Media/Glacier.Media.csproj') and '$(UseLocalProjectReferences)' != 'false'" />
+    <PackageReference Include="Glacier.Media" Condition="!Exists('../../../Glacier.Media/src/Glacier.Media/Glacier.Media.csproj') or '$(UseLocalProjectReferences)' == 'false'" />
 
     <ProjectReference Include="../../../Glacier.Rag/src/Glacier.Rag/Glacier.Rag.csproj" Condition="Exists('../../../Glacier.Rag/src/Glacier.Rag/Glacier.Rag.csproj') and '$(UseLocalProjectReferences)' != 'false'" />
     <PackageReference Include="Glacier.Rag" Condition="!Exists('../../../Glacier.Rag/src/Glacier.Rag/Glacier.Rag.csproj') or '$(UseLocalProjectReferences)' == 'false'" />

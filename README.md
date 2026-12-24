@@ -39,6 +39,9 @@ glacier run model.gguf "Explain KV caching concisely" --kv-precision auto
 # 2. Serve OpenAI (/v1/chat/completions) and Ollama (/api/chat) APIs locally
 glacier serve model.gguf --host 127.0.0.1 --port 11434 --blocks 1024 --batch-size 16
 
+# 2b. Standalone neural TTS/STT media serving (Qwen3-TTS-12Hz-1.7B, Kokoro-82M, KittenTTS, Whisper)
+glacier serve --tts-model models/qwen3-tts-1.7b-base --tts-reference-wav narrator.wav --tts-device cuda --port 11435
+
 # 3. Query local docs with GraphRAG, or run an autonomous agent
 glacier rag --docs ./knowledge --model model.gguf --query "How are locks managed?"
 glacier agent --model model.gguf "Inspect available GPU accelerators"
@@ -53,7 +56,7 @@ glacier security-check .
 
 | Command Group | Subcommands | Key Features |
 | :--- | :--- | :--- |
-| **Inference & Serving** | `run`, `serve`, `pull`, `bench` | Streaming GGUF chat (`q8_0`/`auto` KV cache), continuous batching, `SleepMemoryService` & PeerBounce, `Range` downloader |
+| **Inference & Serving** | `run`, `serve`, `pull`, `bench` | Streaming GGUF chat (`q8_0`/`auto` KV cache), continuous batching, `SleepMemoryService` & PeerBounce, standalone TTS/STT serving (`--tts-model`, `--tts-reference-wav`, `--tts-device <auto|cuda|hip|rocm|metal|cpu>`, `--stt-model`), `Range` downloader |
 | **Fine-Tuning** | `tune`, `merge`, `audit-adapter` | In-process ChatML LoRA training, `Q8_0` GGUF weight fusion (`0x41524F4C`), adapter header/EOF/norm validation |
 | **RAG & Agents** | `rag`, `agent`, `bounce` | Hybrid dense + CSR GraphRAG, `MemExEngine` episodic memory, `ConsultArchitectTool`, `--clavier-model`, OS-sandboxed critic proxy |
 | **Diagnostics & Hygiene** | `devices`, `config`, `inspect`, `security-check`, `verify-ecosystem` | GPU/SIMD probing, GGUF tensor bounds/NaN audits, Native AOT secret scanning, MSBuild package hygiene |
