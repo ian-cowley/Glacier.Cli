@@ -74,10 +74,10 @@ public sealed class NpuCliWiringTests
         using var http = new HttpClient(handler);
 
         var (endpoint, discovered) = await BounceCommandHandler.ResolveCriticEndpointAsync(
-            "http://192.168.1.50:11434",
+            "http://192.0.2.50:11434",
             http);
 
-        Assert.Equal("http://192.168.1.50:11434", endpoint);
+        Assert.Equal("http://192.0.2.50:11434", endpoint);
         Assert.Null(discovered);
     }
 }
