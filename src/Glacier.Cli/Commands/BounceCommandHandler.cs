@@ -25,7 +25,8 @@ public static class BounceCommandHandler
         int CriticTimeoutSeconds = 45,
         bool EnableRuntimeTests = true,
         int PythonRuntimeTimeoutSeconds = 4,
-        string? DxcPath = null);
+        string? DxcPath = null,
+        bool VerifyFirst = false);
 
     public static BounceCliOptions ParseOptions(string[] args)
     {
@@ -41,6 +42,7 @@ public static class BounceCommandHandler
         bool enableRuntimeTests = true;
         int pythonRuntimeTimeoutSeconds = 4;
         string? dxcPath = null;
+        bool verifyFirst = false;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -104,6 +106,13 @@ public static class BounceCommandHandler
                     if (!int.TryParse(prtStr, out pythonRuntimeTimeoutSeconds) || pythonRuntimeTimeoutSeconds < 1)
                         throw new ArgumentException($"Invalid {arg} '{prtStr}'. Expected a positive integer (seconds).");
                     break;
+                case "--verify-first":
+                case "--lazy-critic":
+                    verifyFirst = true;
+                    break;
+                case "--no-verify-first":
+                    verifyFirst = false;
+                    break;
                 default:
                     throw new ArgumentException($"Unknown option '{arg}'.");
             }
@@ -121,7 +130,8 @@ public static class BounceCommandHandler
             criticTimeoutSeconds,
             enableRuntimeTests,
             pythonRuntimeTimeoutSeconds,
-            dxcPath);
+            dxcPath,
+            verifyFirst);
     }
 
     public static string? ResolveDefaultHarnessPath(string? currentDirectory = null, string? baseDirectory = null)
@@ -159,7 +169,14 @@ public static class BounceCommandHandler
             resolvedCritic,
             compilerBounceEnabled: opts.CompilerBounceEnabled,
             maxRepairs: opts.MaxRepairs,
-            criticTimeout: TimeSpan.FromSeconds(opts.CriticTimeoutSeconds));
+            criticTimeout: TimeSpan.FromSeconds(opts.CriticTimeoutSeconds),
+            verifyFirst: opts.VerifyFirst);
+    }
+
+    public static string FormatModeSummary(BounceCliOptions opts)
+    {
+        ArgumentNullException.ThrowIfNull(opts);
+        return opts.VerifyFirst ? "Verify-First (lazy critic)" : "Standard (upfront critic)";
     }
 
     public static string FormatActiveVerifiersSummary(
@@ -272,6 +289,7 @@ public static class BounceCommandHandler
             Console.WriteLine($"  ✓ Critic:   {(resolvedCritic is not null ? $"{resolvedCritic} (timeout={opts.CriticTimeoutSeconds}s)" : "(disabled)")}");
         }
         Console.WriteLine($"  ✓ Harness:  {harnessPath ?? "(not found — build tests/Glacier.EvaluationHarness for Roslyn C# / DXC HLSL)"}");
+        Console.WriteLine($"  ✓ Mode:     {FormatModeSummary(opts)}");
         Console.WriteLine($"  ✓ Verifier: {(opts.CompilerBounceEnabled ? $"ENABLED (maxRepairs={opts.MaxRepairs}, sandbox=OsProcessSandbox)" : "DISABLED")}");
         Console.WriteLine($"  ✓ Active:   {FormatActiveVerifiersSummary(opts, harnessPath, dxcPath)}");
         Console.WriteLine();
@@ -316,6 +334,7 @@ public static class BounceCommandHandler
         Console.WriteLine("  --critic, --peer-critic <url|auto-npu> Optional peer critic endpoint (or 'auto-npu' for FastFlowLM/Lemonade NPU)");
         Console.WriteLine("  --npu-critic                         Shorthand for --critic auto-npu (zero-VRAM NPU critic offload)");
         Console.WriteLine("  --critic-timeout <sec>               Peer critic HTTP timeout in seconds (default: 45)");
+        Console.WriteLine("  --verify-first, --lazy-critic        Skip upfront critic; verify first draft locally and consult critic only on repair");
         Console.WriteLine("  --host <string>                      Listening host (default: 127.0.0.1)");
         Console.WriteLine("  -p, --port <int>                     Listening port (default: 18090)");
         Console.WriteLine("  --harness <path>                     Optional EvaluationHarness executable (Roslyn C# & DXC HLSL)");
