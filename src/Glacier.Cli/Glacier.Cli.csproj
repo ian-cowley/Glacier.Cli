@@ -12,8 +12,9 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>glacier</ToolCommandName>
     <PackageId>Glacier.Cli</PackageId>
-    <Version>1.6.13</Version>
-    <PackageReleaseNotes>v1.6.13: Exposed pure-C# DPO training (--dpo, --beta, --label-smoothing, --sft-anchor-weight, --ref-logprobs-cache), --init-adapter chaining with rank/alpha auto-inheritance, live SFT/DPO step telemetry, and --merge-quant/--quant target quantization in glacier tune/merge; aligned Glacier.Inference 1.16.3 and Glacier.Tune 1.11.0 for native LFM3 support.
+    <Version>1.6.14</Version>
+    <PackageReleaseNotes>v1.6.14: Exposed upgraded Bounce compiler &amp; runtime verifier CLI options (--critic-timeout, --runtime-tests/--no-runtime-tests, --python-runtime-timeout, --dxc) and active-verifier startup banner in glacier bounce; aligned Glacier.Serve 1.13.0.
+v1.6.13: Exposed pure-C# DPO training (--dpo, --beta, --label-smoothing, --sft-anchor-weight, --ref-logprobs-cache), --init-adapter chaining with rank/alpha auto-inheritance, live SFT/DPO step telemetry, and --merge-quant/--quant target quantization in glacier tune/merge; aligned Glacier.Inference 1.16.3 and Glacier.Tune 1.11.0 for native LFM3 support.
 v1.6.12: Added standalone Qwen3-TTS-12Hz-1.7B serving (--tts-model, --tts-reference-wav, --tts-device auto|cuda|hip|rocm|metal|cpu) with active Talker/Decoder backend logging; aligned Glacier.Inference 1.16.2, Glacier.Media 1.4.0, and Glacier.Serve 1.12.2.
 v1.6.11: Added --json-events NDJSON streaming (Native AOT source-gen AgentEventsJsonContext, strict LF line endings, DataJson 64K cap, broken-pipe safety), bounded --prompt-file/--stdin UTF-8 byte and char caps, strict incomplete/failure run reporting, and Bearer plain-HTTP endpoint guards.</PackageReleaseNotes>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
