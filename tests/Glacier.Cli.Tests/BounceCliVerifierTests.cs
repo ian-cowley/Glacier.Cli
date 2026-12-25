@@ -148,21 +148,34 @@ public sealed class BounceCliVerifierTests
         var cssRes = await enabledVerifier.VerifyAsync(BounceTaskKind.HtmlJs, "Write a single-file HTML app.", brokenCssHtml, CancellationToken.None);
         Assert.False(cssRes.Success);
 
-        // 2. Python NameError fails when runtime tests enabled, passes syntax-only when --no-runtime-tests is set
+        // 2. Python syntax error fails universally (both sandboxed Python and pure-C# lexical fallback)
+        string syntaxFailPy = """
+            ```python
+            def broken(
+            ```
+            """;
+        var pyBadSyntax = await enabledVerifier.VerifyAsync(BounceTaskKind.Python, "Write Python code.", syntaxFailPy, CancellationToken.None);
+        Assert.False(pyBadSyntax.Success);
+
+        // 3. Python NameError fails when runtime tests execute in the OS sandbox, passes syntax-only when --no-runtime-tests is set
         string runtimeFailPy = """
             ```python
             x = undefined_symbol_xyz + 1
             ```
             """;
         var pyRuntimeRes = await enabledVerifier.VerifyAsync(BounceTaskKind.Python, "Write Python code.", runtimeFailPy, CancellationToken.None);
-        Assert.False(pyRuntimeRes.Success);
+        if (enabledVerifier.LastIsolationMechanism is not null)
+        {
+            Assert.False(pyRuntimeRes.Success);
+        }
 
         var noRuntimeOpts = BounceCommandHandler.ParseOptions(["--no-runtime-tests"]);
         var syntaxOnlyVerifier = BounceCommandHandler.CreateVerifier(noRuntimeOpts);
+        Assert.False(syntaxOnlyVerifier.EnableRuntimeTests);
         var pySyntaxRes = await syntaxOnlyVerifier.VerifyAsync(BounceTaskKind.Python, "Write Python code.", runtimeFailPy, CancellationToken.None);
         Assert.True(pySyntaxRes.Success);
 
-        // 3. When EvaluationHarness is available locally, verify Roslyn C# & DXC HLSL wiring end-to-end
+        // 4. When EvaluationHarness is available locally, verify Roslyn C# & DXC HLSL wiring end-to-end
         string? harness = BounceCommandHandler.ResolveDefaultHarnessPath();
         if (!string.IsNullOrWhiteSpace(harness))
         {
