@@ -21,7 +21,11 @@ public static class BounceCommandHandler
         string? HarnessPath = null,
         int MaxRepairs = 2,
         bool CompilerBounceEnabled = true,
-        string ModelAlias = "Glacier-3Machine-Bounce");
+        string ModelAlias = "Glacier-3Machine-Bounce",
+        int CriticTimeoutSeconds = 45,
+        bool EnableRuntimeTests = true,
+        int PythonRuntimeTimeoutSeconds = 4,
+        string? DxcPath = null);
 
     public static BounceCliOptions ParseOptions(string[] args)
     {
@@ -33,6 +37,10 @@ public static class BounceCommandHandler
         int maxRepairs = 2;
         bool compilerBounceEnabled = true;
         string modelAlias = "Glacier-3Machine-Bounce";
+        int criticTimeoutSeconds = 45;
+        bool enableRuntimeTests = true;
+        int pythonRuntimeTimeoutSeconds = 4;
+        string? dxcPath = null;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -49,6 +57,11 @@ public static class BounceCommandHandler
                 case "--npu-critic":
                     criticEndpoint = "auto-npu";
                     break;
+                case "--critic-timeout":
+                    string ctStr = CliOptionHelpers.RequireValue(args, ref i, arg);
+                    if (!int.TryParse(ctStr, out criticTimeoutSeconds) || criticTimeoutSeconds < 1)
+                        throw new ArgumentException($"Invalid {arg} '{ctStr}'. Expected a positive integer (seconds).");
+                    break;
                 case "--host":
                     host = CliOptionHelpers.RequireValue(args, ref i, arg);
                     break;
@@ -61,6 +74,9 @@ public static class BounceCommandHandler
                 case "--harness":
                 case "--bounce-harness":
                     harnessPath = CliOptionHelpers.RequireValue(args, ref i, arg);
+                    break;
+                case "--dxc":
+                    dxcPath = CliOptionHelpers.RequireValue(args, ref i, arg);
                     break;
                 case "--max-repairs":
                 case "--bounce-max-repairs":
@@ -77,6 +93,17 @@ public static class BounceCommandHandler
                 case "--no-compiler-bounce":
                     compilerBounceEnabled = false;
                     break;
+                case "--runtime-tests":
+                    enableRuntimeTests = true;
+                    break;
+                case "--no-runtime-tests":
+                    enableRuntimeTests = false;
+                    break;
+                case "--python-runtime-timeout":
+                    string prtStr = CliOptionHelpers.RequireValue(args, ref i, arg);
+                    if (!int.TryParse(prtStr, out pythonRuntimeTimeoutSeconds) || pythonRuntimeTimeoutSeconds < 1)
+                        throw new ArgumentException($"Invalid {arg} '{prtStr}'. Expected a positive integer (seconds).");
+                    break;
                 default:
                     throw new ArgumentException($"Unknown option '{arg}'.");
             }
@@ -90,11 +117,73 @@ public static class BounceCommandHandler
             harnessPath,
             maxRepairs,
             compilerBounceEnabled,
-            modelAlias);
+            modelAlias,
+            criticTimeoutSeconds,
+            enableRuntimeTests,
+            pythonRuntimeTimeoutSeconds,
+            dxcPath);
     }
 
     public static string? ResolveDefaultHarnessPath(string? currentDirectory = null, string? baseDirectory = null)
         => SandboxedProcessBounceVerifier.ResolveDefaultHarnessPath(currentDirectory, baseDirectory);
+
+    public static string? ResolveDefaultDxcPath()
+        => SandboxedProcessBounceVerifier.ResolveDefaultDxcPath();
+
+    public static SandboxedProcessBounceVerifier CreateVerifier(
+        BounceCliOptions opts,
+        string? resolvedHarnessPath = null,
+        string? resolvedDxcPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(opts);
+        string? harness = !string.IsNullOrWhiteSpace(resolvedHarnessPath) ? resolvedHarnessPath : opts.HarnessPath;
+        string? dxc = !string.IsNullOrWhiteSpace(resolvedDxcPath) ? resolvedDxcPath : opts.DxcPath;
+        return new SandboxedProcessBounceVerifier(
+            harnessExePath: harness,
+            enableRuntimeTests: opts.EnableRuntimeTests,
+            pythonRuntimeTimeout: TimeSpan.FromSeconds(opts.PythonRuntimeTimeoutSeconds),
+            dxcExe: dxc);
+    }
+
+    public static PeerBounceService CreateBounceService(
+        BounceCliOptions opts,
+        HttpClient httpClient,
+        IBounceVerifier verifier,
+        string? resolvedCritic)
+    {
+        ArgumentNullException.ThrowIfNull(opts);
+        return new PeerBounceService(
+            httpClient,
+            verifier,
+            opts.PrimaryEndpoint,
+            resolvedCritic,
+            compilerBounceEnabled: opts.CompilerBounceEnabled,
+            maxRepairs: opts.MaxRepairs,
+            criticTimeout: TimeSpan.FromSeconds(opts.CriticTimeoutSeconds));
+    }
+
+    public static string FormatActiveVerifiersSummary(
+        BounceCliOptions opts,
+        string? resolvedHarnessPath,
+        string? resolvedDxcPath)
+    {
+        ArgumentNullException.ThrowIfNull(opts);
+        if (!opts.CompilerBounceEnabled)
+            return "disabled (--no-compiler-bounce)";
+
+        bool hasHarness = !string.IsNullOrWhiteSpace(resolvedHarnessPath);
+        bool hasDxc = !string.IsNullOrWhiteSpace(resolvedDxcPath);
+
+        string csharp = hasHarness ? "Roslyn C# (harness)" : "Roslyn C# (hygiene-only; harness missing)";
+        string hlsl = hasHarness
+            ? "DXC HLSL (harness)"
+            : (hasDxc ? "DXC HLSL (dxc)" : "DXC HLSL (unavailable)");
+        string python = opts.EnableRuntimeTests
+            ? $"Python syntax+runtime ({opts.PythonRuntimeTimeoutSeconds}s)"
+            : "Python syntax-only";
+
+        return $"{csharp}, {hlsl}, HTML/CSS/JS, {python}, <tool_call>, FINAL_ANSWER";
+    }
 
     public static void RegisterEndpoints(GlacierServeApp app, PeerBounceService bounceService, string modelAlias = "Glacier-3Machine-Bounce")
     {
@@ -150,16 +239,16 @@ public static class BounceCommandHandler
             harnessPath = ResolveDefaultHarnessPath();
         }
 
+        string? dxcPath = opts.DxcPath;
+        if (string.IsNullOrWhiteSpace(dxcPath))
+        {
+            dxcPath = ResolveDefaultDxcPath();
+        }
+
         using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(600) };
         var (resolvedCritic, discoveredNpu) = await ResolveCriticEndpointAsync(opts.CriticEndpoint, httpClient);
-        var verifier = new SandboxedProcessBounceVerifier(harnessPath);
-        var bounceService = new PeerBounceService(
-            httpClient,
-            verifier,
-            opts.PrimaryEndpoint,
-            resolvedCritic,
-            compilerBounceEnabled: opts.CompilerBounceEnabled,
-            maxRepairs: opts.MaxRepairs);
+        var verifier = CreateVerifier(opts, harnessPath, dxcPath);
+        var bounceService = CreateBounceService(opts, httpClient, verifier, resolvedCritic);
 
         Console.ForegroundColor = ConsoleColor.Cyan;
         Console.WriteLine("╔═══════════════════════════════════════════════════════════════════════════════╗");
@@ -170,7 +259,7 @@ public static class BounceCommandHandler
         Console.WriteLine($"  ✓ Primary:  {opts.PrimaryEndpoint}");
         if (discoveredNpu != null)
         {
-            Console.WriteLine($"  ✓ Critic:   {discoveredNpu.BaseUrl} (NPU Sidecar: {discoveredNpu.Runtime}, model={discoveredNpu.PrimaryModel ?? "auto"})");
+            Console.WriteLine($"  ✓ Critic:   {discoveredNpu.BaseUrl} (NPU Sidecar: {discoveredNpu.Runtime}, model={discoveredNpu.PrimaryModel ?? "auto"}, timeout={opts.CriticTimeoutSeconds}s)");
         }
         else if (opts.CriticEndpoint is not null &&
                  (opts.CriticEndpoint.Equals("auto-npu", StringComparison.OrdinalIgnoreCase) ||
@@ -180,9 +269,11 @@ public static class BounceCommandHandler
         }
         else
         {
-            Console.WriteLine($"  ✓ Critic:   {resolvedCritic ?? "(disabled)"}");
+            Console.WriteLine($"  ✓ Critic:   {(resolvedCritic is not null ? $"{resolvedCritic} (timeout={opts.CriticTimeoutSeconds}s)" : "(disabled)")}");
         }
+        Console.WriteLine($"  ✓ Harness:  {harnessPath ?? "(not found — build tests/Glacier.EvaluationHarness for Roslyn C# / DXC HLSL)"}");
         Console.WriteLine($"  ✓ Verifier: {(opts.CompilerBounceEnabled ? $"ENABLED (maxRepairs={opts.MaxRepairs}, sandbox=OsProcessSandbox)" : "DISABLED")}");
+        Console.WriteLine($"  ✓ Active:   {FormatActiveVerifiersSummary(opts, harnessPath, dxcPath)}");
         Console.WriteLine();
 
         using var app = GlacierServeApp.CreateBuilder()
@@ -224,11 +315,15 @@ public static class BounceCommandHandler
         Console.WriteLine("  --primary <url>                      Primary OpenAI/Glacier endpoint (default: http://127.0.0.1:11434)");
         Console.WriteLine("  --critic, --peer-critic <url|auto-npu> Optional peer critic endpoint (or 'auto-npu' for FastFlowLM/Lemonade NPU)");
         Console.WriteLine("  --npu-critic                         Shorthand for --critic auto-npu (zero-VRAM NPU critic offload)");
+        Console.WriteLine("  --critic-timeout <sec>               Peer critic HTTP timeout in seconds (default: 45)");
         Console.WriteLine("  --host <string>                      Listening host (default: 127.0.0.1)");
         Console.WriteLine("  -p, --port <int>                     Listening port (default: 18090)");
-        Console.WriteLine("  --harness <path>                     Optional EvaluationHarness executable");
+        Console.WriteLine("  --harness <path>                     Optional EvaluationHarness executable (Roslyn C# & DXC HLSL)");
+        Console.WriteLine("  --dxc <path>                         Optional direct dxc executable fallback for HLSL verification");
         Console.WriteLine("  --max-repairs <int>                  Max repair passes (0-3, default: 2)");
-        Console.WriteLine("  --compiler-bounce / --no-compiler-bounce Enable/disable sandboxed compiler verifier");
+        Console.WriteLine("  --compiler-bounce / --no-compiler-bounce Enable/disable sandboxed compiler & runtime verifiers");
+        Console.WriteLine("  --runtime-tests / --no-runtime-tests Enable/disable sandboxed Python runtime & doctest execution (default: enabled)");
+        Console.WriteLine("  --python-runtime-timeout <sec>       Sandboxed Python runtime verification timeout in seconds (default: 4)");
         Console.WriteLine("  --model-alias <name>                 Model ID exposed on /v1/models");
     }
 }
