@@ -7,7 +7,12 @@ using System.Globalization;
 using System.IO;
 using Glacier.Tune.Export;
 
-public sealed record MergeCliOptions(string BaseGguf, string AdapterBin, string OutputGguf, int Threads);
+public sealed record MergeCliOptions(
+    string BaseGguf,
+    string AdapterBin,
+    string OutputGguf,
+    int Threads,
+    TargetQuantization Quantization = TargetQuantization.Auto);
 
 public static class MergeCommandHandler
 {
@@ -17,6 +22,7 @@ public static class MergeCommandHandler
 
         var positionals = new List<string>(3);
         int threads = Environment.ProcessorCount;
+        TargetQuantization quant = TargetQuantization.Auto;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -26,6 +32,10 @@ public static class MergeCommandHandler
                 string raw = CliOptionHelpers.RequireValue(args, ref i, arg);
                 if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out threads) || threads <= 0)
                     throw new ArgumentException($"Invalid {arg} '{raw}'. Expected a positive integer.");
+            }
+            else if (arg is "-q" or "--quant" or "--merge-quant")
+            {
+                quant = TuneCommandHandler.ParseTargetQuantization(arg, CliOptionHelpers.RequireValue(args, ref i, arg));
             }
             else if (arg.StartsWith('-'))
             {
@@ -40,7 +50,7 @@ public static class MergeCommandHandler
         if (positionals.Count != 3)
             throw new ArgumentException("Usage: glacier merge <base.gguf> <adapter.bin> <output.gguf> [options]");
 
-        return new MergeCliOptions(positionals[0], positionals[1], positionals[2], threads);
+        return new MergeCliOptions(positionals[0], positionals[1], positionals[2], threads, quant);
     }
 
     public static int Execute(string[] args)
@@ -65,7 +75,7 @@ public static class MergeCommandHandler
         }
 
         string baseGguf = opts.BaseGguf;
-        string adapterBin = opts.AdapterBin;
+        string adapterBin = CliOptionHelpers.ResolveLoraFilePath(opts.AdapterBin);
         string outGguf = opts.OutputGguf;
         int threads = opts.Threads;
 
@@ -80,7 +90,7 @@ public static class MergeCommandHandler
         if (!File.Exists(adapterBin))
         {
             Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine($"Error: LoRA adapter binary not found: {adapterBin}");
+            Console.WriteLine($"Error: LoRA adapter binary not found: {opts.AdapterBin}");
             Console.ResetColor();
             return 1;
         }
@@ -94,12 +104,14 @@ public static class MergeCommandHandler
         Console.WriteLine($"  Base Model:    {baseGguf}");
         Console.WriteLine($"  LoRA Adapter:  {adapterBin}");
         Console.WriteLine($"  Target Output: {outGguf}");
+        Console.WriteLine($"  Quantization:  {opts.Quantization}");
         Console.WriteLine($"  Threads:       {threads} (AVX-512 / AVX2 SIMD)\n");
 
         var sw = Stopwatch.StartNew();
         var options = new GgufMerger.MergeOptions
         {
             MaxDegreeOfParallelism = threads,
+            TargetQuantization = opts.Quantization,
             ProgressCallback = msg => Console.WriteLine($"  {msg}")
         };
 
@@ -126,9 +138,11 @@ public static class MergeCommandHandler
         Console.WriteLine();
         Console.WriteLine("Options:");
         Console.WriteLine("  -t, --threads <int>                  Number of worker threads (default: ProcessorCount)");
+        Console.WriteLine("  -q, --quant <auto|q4_0|q8_0|q4_k|q6_k|f16|bf16|f32>");
+        Console.WriteLine("                                       Target quantization for adapted weights (default: auto)");
         Console.WriteLine();
         Console.WriteLine("Description:");
-        Console.WriteLine("  Fuses low-rank Delta W matrices into target Q4_K/Q8_0 layers with loss-free Q8_0");
-        Console.WriteLine("  quantization while keeping all other layers and GGUF metadata bit-for-bit intact.");
+        Console.WriteLine("  Fuses low-rank Delta W matrices into target projections while keeping all");
+        Console.WriteLine("  non-adapted layers and GGUF metadata bit-for-bit intact.");
     }
 }
