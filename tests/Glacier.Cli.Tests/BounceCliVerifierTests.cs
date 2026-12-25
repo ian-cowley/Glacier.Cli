@@ -23,6 +23,7 @@ public sealed class BounceCliVerifierTests
         Assert.True(opts.EnableRuntimeTests);
         Assert.Equal(4, opts.PythonRuntimeTimeoutSeconds);
         Assert.Null(opts.DxcPath);
+        Assert.False(opts.VerifyFirst);
     }
 
     [Fact]
@@ -35,7 +36,8 @@ public sealed class BounceCliVerifierTests
             "--no-runtime-tests",
             "--python-runtime-timeout", "7",
             "--dxc", "C:/tools/dxc.exe",
-            "--max-repairs", "3"
+            "--max-repairs", "3",
+            "--verify-first"
         ]);
 
         Assert.Equal(90, opts.CriticTimeoutSeconds);
@@ -43,6 +45,13 @@ public sealed class BounceCliVerifierTests
         Assert.Equal(7, opts.PythonRuntimeTimeoutSeconds);
         Assert.Equal("C:/tools/dxc.exe", opts.DxcPath);
         Assert.Equal(3, opts.MaxRepairs);
+        Assert.True(opts.VerifyFirst);
+
+        var lazyAlias = BounceCommandHandler.ParseOptions(["--lazy-critic"]);
+        Assert.True(lazyAlias.VerifyFirst);
+
+        var disabledVerifyFirst = BounceCommandHandler.ParseOptions(["--verify-first", "--no-verify-first"]);
+        Assert.False(disabledVerifyFirst.VerifyFirst);
 
         var reEnabled = BounceCommandHandler.ParseOptions(["--no-runtime-tests", "--runtime-tests"]);
         Assert.True(reEnabled.EnableRuntimeTests);
@@ -70,7 +79,8 @@ public sealed class BounceCliVerifierTests
             "--no-runtime-tests",
             "--python-runtime-timeout", "6",
             "--dxc", "custom_dxc.exe",
-            "--max-repairs", "3"
+            "--max-repairs", "3",
+            "--verify-first"
         ]);
 
         var verifier = BounceCommandHandler.CreateVerifier(opts, resolvedHarnessPath: "custom_harness.exe", resolvedDxcPath: opts.DxcPath);
@@ -82,6 +92,10 @@ public sealed class BounceCliVerifierTests
         using var http = new HttpClient();
         var svc = BounceCommandHandler.CreateBounceService(opts, http, verifier, opts.CriticEndpoint);
         Assert.Equal(TimeSpan.FromSeconds(60), svc.CriticTimeout);
+        Assert.True(svc.VerifyFirst);
+        Assert.True(svc.GetStatus().VerifyFirst);
+        Assert.Equal("Verify-First (lazy critic)", BounceCommandHandler.FormatModeSummary(opts));
+        Assert.Equal("Standard (upfront critic)", BounceCommandHandler.FormatModeSummary(BounceCommandHandler.ParseOptions([])));
     }
 
     [Fact]
@@ -126,6 +140,8 @@ public sealed class BounceCliVerifierTests
 
         string help = sw.ToString();
         Assert.Contains("--critic-timeout", help);
+        Assert.Contains("--verify-first", help);
+        Assert.Contains("--lazy-critic", help);
         Assert.Contains("--no-runtime-tests", help);
         Assert.Contains("--python-runtime-timeout", help);
         Assert.Contains("--dxc", help);
