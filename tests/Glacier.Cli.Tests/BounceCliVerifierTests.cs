@@ -107,6 +107,8 @@ public sealed class BounceCliVerifierTests
         Assert.Contains("DXC HLSL (harness)", withHarness);
         Assert.Contains("HTML/CSS/JS", withHarness);
         Assert.Contains("Python syntax+runtime (4s)", withHarness);
+        Assert.Contains("UnifiedDiff", withHarness);
+        Assert.Contains("Regex", withHarness);
         Assert.Contains("<tool_call>", withHarness);
         Assert.Contains("FINAL_ANSWER", withHarness);
 
