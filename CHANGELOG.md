@@ -2,6 +2,10 @@
 
 All notable changes to `Glacier.Cli` are documented here.
 
+## v1.6.26 (2026-12-26)
+
+- **Live `STRIXE2 + FlatQuant` & `P-EAGLE` CUDA Fixes:** Aligned `Glacier.Inference 1.18.2` (auto-loading per-layer `flatquant_factors.safetensors` + fail-fast guard in `--strixe2-dir`, fixed `LaunchMoeFfnBatch` `STRIXE2` `HTQ2` prefill dispatch, GPU hidden-state capture + shared `GpuContext`) and `Glacier.Serve 1.15.1` (`--eagle3-sidecar` VRAM pre-reservation preserving `512 MiB` WDDM slab headroom, live GPU hidden-state capture firing `P-EAGLE` rounds on CUDA, and `/health` + `/metrics` `eagle3_rounds` telemetry).
+
 ## v1.6.25 (2026-12-26)
 
 - **Phase A3 + B1-CUDA Serving CLI Flags:** Exposed `--clasp` / `--no-clasp` / `--clasp-keep-ratio`, `--prefill-precision <auto|fp16|sage2>`, `--kv-tier <vram|ram-quest>`, `--eagle3-sidecar <path.gguf>`, and `--strixe2-dir <dir>` in `glacier serve` (and updated `--kv-precision` help to list `tq3`); aligned `Glacier.Inference 1.18.0` and `Glacier.Serve 1.15.0`.
