@@ -19,6 +19,7 @@ using Glacier.Serve.Daemons;
 using Glacier.Serve.Inference.Batching;
 using Glacier.Serve.Inference.Bounce;
 using Glacier.Serve.Inference.Http;
+using Glacier.Serve.Inference.PagedAttention;
 using Glacier.Serve.Server;
 
 public static class ServeCommandHandler
@@ -48,7 +49,8 @@ public static class ServeCommandHandler
         string? TtsConfigPath = null,
         string? SttModelPath = null,
         string? TtsReferenceWavPath = null,
-        MediaDevicePreference TtsDevice = MediaDevicePreference.Auto);
+        MediaDevicePreference TtsDevice = MediaDevicePreference.Auto,
+        int? MaxSeqLen = null);
 
     public static ServeCliOptions ParseOptions(string[] args)
     {
@@ -56,6 +58,8 @@ public static class ServeCommandHandler
         int port = 11434;
         string host = "127.0.0.1";
         int totalBlocks = 1024;
+        bool explicitBlocks = false;
+        int? maxSeqLen = null;
         int maxBatch = 16;
         string? modelName = null;
         int sleepIdleSeconds = 300;
@@ -100,6 +104,21 @@ public static class ServeCommandHandler
                 string val = CliOptionHelpers.RequireValue(args, ref i, arg);
                 if (!int.TryParse(val, out totalBlocks) || totalBlocks <= 0)
                     throw new ArgumentException($"Invalid {arg} '{val}'. Expected a positive integer.");
+                explicitBlocks = true;
+            }
+            else if (arg is "-c" or "--ctx-size" or "--max-seq-len")
+            {
+                string val = CliOptionHelpers.RequireValue(args, ref i, arg);
+                if (!int.TryParse(val, out int parsedCtx) || parsedCtx < 16)
+                    throw new ArgumentException($"Invalid {arg} '{val}'. Expected an integer >= 16.");
+                maxSeqLen = parsedCtx;
+            }
+            else if (arg.StartsWith("--max-seq-len=", StringComparison.Ordinal))
+            {
+                string val = arg["--max-seq-len=".Length..];
+                if (!int.TryParse(val, out int parsedCtx) || parsedCtx < 16)
+                    throw new ArgumentException($"Invalid --max-seq-len '{val}'. Expected an integer >= 16.");
+                maxSeqLen = parsedCtx;
             }
             else if (arg is "-b" or "--batch-size")
             {
@@ -282,6 +301,13 @@ public static class ServeCommandHandler
             }
         }
 
+        if (!explicitBlocks && maxSeqLen.HasValue)
+        {
+            int requiredBlocks = (maxSeqLen.Value + PagedBlockPool.DefaultBlockSize - 1) / PagedBlockPool.DefaultBlockSize;
+            if (requiredBlocks > totalBlocks)
+                totalBlocks = requiredBlocks;
+        }
+
         return new ServeCliOptions(
             modelPath,
             host,
@@ -307,7 +333,8 @@ public static class ServeCommandHandler
             ttsConfigPath,
             sttModelPath,
             ttsReferenceWavPath,
-            ttsDevice);
+            ttsDevice,
+            maxSeqLen);
     }
 
     internal static MediaDevicePreference ParseMediaDevicePreference(string raw)
@@ -693,10 +720,15 @@ public static class ServeCommandHandler
             ? CreateSleepMemoryService(opts)
             : null;
 
+        int effectiveMaxSeqLen = opts.MaxSeqLen ?? Math.Max(4096, totalBlocks * PagedBlockPool.DefaultBlockSize);
+        if (effectiveMaxSeqLen > totalBlocks * PagedBlockPool.DefaultBlockSize)
+            totalBlocks = (effectiveMaxSeqLen + PagedBlockPool.DefaultBlockSize - 1) / PagedBlockPool.DefaultBlockSize;
+
         using var engine = new ContinuousBatchEngine(
             resolvedModelPath,
             totalKvBlocks: totalBlocks,
             maxBatchSize: maxBatch,
+            maxSeqLen: effectiveMaxSeqLen,
             defaultMaxReasoningTokens: opts.MaxThinkTokens,
             kvCachePrecision: opts.KvPrecision);
 
@@ -762,7 +794,7 @@ public static class ServeCommandHandler
         await app.StartAsync(cts.Token);
 
         Console.ForegroundColor = ConsoleColor.Green;
-        Console.WriteLine($"[Ready] Glacier.Serve listening on http://{host}:{port} (Backend={engine.ActiveBackend}, KV={engine.KvPrecision.ToDisplayName()}) (Press Ctrl+C to terminate)");
+        Console.WriteLine($"[Ready] Glacier.Serve listening on http://{host}:{port} (Backend={engine.ActiveBackend}, KV={engine.KvPrecision.ToDisplayName()}, MaxSeqLen={engine.MaxSeqLen:N0}) (Press Ctrl+C to terminate)");
         Console.ResetColor();
 
         try
@@ -790,6 +822,7 @@ public static class ServeCommandHandler
         Console.WriteLine("  -p, --port <int>                     Port to listen on (default: 11434)");
         Console.WriteLine("  --host <string>                      Host address (default: 127.0.0.1)");
         Console.WriteLine("  --blocks <int>                       PagedAttention KV blocks (default: 1024)");
+        Console.WriteLine("  -c, --max-seq-len <int>              Max sequence context length in tokens (default: blocks * 16)");
         Console.WriteLine("  -b, --batch-size <int>               Max concurrent sequences (default: 16)");
         Console.WriteLine("  --name <string>                      Model tag alias (default: filename without extension)");
         Console.WriteLine("  --kv-precision <auto|fp16|fp8|q8_0|q4_0|fp32> KV-cache precision (default: auto)");
