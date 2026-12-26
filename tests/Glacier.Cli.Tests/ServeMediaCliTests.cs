@@ -93,4 +93,16 @@ public sealed class ServeMediaCliTests
                 Directory.Delete(tmp, recursive: true);
         }
     }
+
+    [Fact]
+    public void ParseOptions_MaxSeqLen_AutoSizesBlocksWhenBlocksNotExplicit()
+    {
+        var opts = ServeCommandHandler.ParseOptions(["model.gguf", "-c", "36864", "--kv-precision", "q8_0"]);
+        Assert.Equal(36864, opts.MaxSeqLen);
+        Assert.Equal(2304, opts.TotalBlocks);
+
+        var optsExplicit = ServeCommandHandler.ParseOptions(["model.gguf", "--blocks", "2304"]);
+        Assert.Null(optsExplicit.MaxSeqLen);
+        Assert.Equal(2304, optsExplicit.TotalBlocks);
+    }
 }
