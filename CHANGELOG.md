@@ -2,6 +2,10 @@
 
 All notable changes to `Glacier.Cli` are documented here.
 
+## v1.6.25 (2026-12-26)
+
+- **Phase A3 + B1-CUDA Serving CLI Flags:** Exposed `--clasp` / `--no-clasp` / `--clasp-keep-ratio`, `--prefill-precision <auto|fp16|sage2>`, `--kv-tier <vram|ram-quest>`, `--eagle3-sidecar <path.gguf>`, and `--strixe2-dir <dir>` in `glacier serve` (and updated `--kv-precision` help to list `tq3`); aligned `Glacier.Inference 1.18.0` and `Glacier.Serve 1.15.0`.
+
 ## v1.6.24 (2026-12-26)
 
 - **Dependency Alignment (`PR #52`):** Aligned `Glacier.Inference` (`1.17.7`) and `Glacier.Serve` (`1.14.6`), bringing True 3-bit TurboQuant KV (`--kv-precision tq3`, `4.57x–5.22x` VRAM reduction vs FP16), LeanAttention Stream-K paged decode, D3D12 Gemma 4 compact SWA ring KV, CUDA/HIP `SageAttention2++` SmoothK INT8 `dp4a` prefill, GPU `P-EAGLE`/`EAGLE-3` draft head, `FlatQuant` Kronecker + `STRIXE2` SoA HTQ2 cold-expert GEMV, and `Quest` + `MFlashKV` 2-layer async lookahead.

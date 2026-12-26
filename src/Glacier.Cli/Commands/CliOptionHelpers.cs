@@ -67,10 +67,38 @@ public static class CliOptionHelpers
         if (!KvCachePrecisionExtensions.TryParse(rawValue, out var precision))
         {
             throw new ArgumentException(
-                $"Unsupported --kv-precision '{rawValue}'. Valid values: auto, fp32, fp16, fp8, q8_0, q4_0.");
+                $"Unsupported --kv-precision '{rawValue}'. Valid values: auto, fp32, fp16, fp8, q8_0, q4_0, tq3.");
         }
 
         return precision;
+    }
+
+    public static PrefillAttentionPrecision ParsePrefillPrecision(string? rawValue)
+    {
+        if (string.IsNullOrWhiteSpace(rawValue))
+            return PrefillAttentionPrecision.Auto;
+
+        if (!PrefillAttentionPrecisionExtensions.TryParse(rawValue, out var precision))
+        {
+            throw new ArgumentException(
+                $"Unsupported --prefill-precision '{rawValue}'. Valid values: auto, fp16, sage2.");
+        }
+
+        return precision;
+    }
+
+    public static KvTierMode ParseKvTierMode(string? rawValue)
+    {
+        if (string.IsNullOrWhiteSpace(rawValue))
+            return KvTierMode.VramOnly;
+
+        if (!KvTierModeExtensions.TryParse(rawValue, out var mode))
+        {
+            throw new ArgumentException(
+                $"Unsupported --kv-tier '{rawValue}'. Valid values: vram, ram-quest.");
+        }
+
+        return mode;
     }
 
     public static string RequireValue(string[] args, ref int index, string flag)

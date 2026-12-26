@@ -50,7 +50,13 @@ public static class ServeCommandHandler
         string? SttModelPath = null,
         string? TtsReferenceWavPath = null,
         MediaDevicePreference TtsDevice = MediaDevicePreference.Auto,
-        int? MaxSeqLen = null);
+        int? MaxSeqLen = null,
+        bool EnableClasp = false,
+        double ClaspKeepLayerRatio = 0.5,
+        PrefillAttentionPrecision PrefillPrecision = PrefillAttentionPrecision.Auto,
+        KvTierMode KvTierMode = KvTierMode.VramOnly,
+        string? Eagle3SidecarPath = null,
+        string? Strixe2ColdDir = null);
 
     public static ServeCliOptions ParseOptions(string[] args)
     {
@@ -81,6 +87,12 @@ public static class ServeCommandHandler
         string? sttModelPath = null;
         string? ttsReferenceWavPath = null;
         MediaDevicePreference ttsDevice = MediaDevicePreference.Auto;
+        bool enableClasp = false;
+        double claspKeepLayerRatio = 0.5;
+        PrefillAttentionPrecision prefillPrecision = PrefillAttentionPrecision.Auto;
+        KvTierMode kvTierMode = KvTierMode.VramOnly;
+        string? eagle3SidecarPath = null;
+        string? strixe2ColdDir = null;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -137,6 +149,64 @@ public static class ServeCommandHandler
             else if (arg.StartsWith("--kv-precision=", StringComparison.Ordinal))
             {
                 kvPrecision = CliOptionHelpers.ParseKvPrecision(arg["--kv-precision=".Length..]);
+            }
+            else if (arg is "--prefill-precision")
+            {
+                prefillPrecision = CliOptionHelpers.ParsePrefillPrecision(CliOptionHelpers.RequireValue(args, ref i, arg));
+            }
+            else if (arg.StartsWith("--prefill-precision=", StringComparison.Ordinal))
+            {
+                prefillPrecision = CliOptionHelpers.ParsePrefillPrecision(arg["--prefill-precision=".Length..]);
+            }
+            else if (arg is "--kv-tier")
+            {
+                kvTierMode = CliOptionHelpers.ParseKvTierMode(CliOptionHelpers.RequireValue(args, ref i, arg));
+            }
+            else if (arg.StartsWith("--kv-tier=", StringComparison.Ordinal))
+            {
+                kvTierMode = CliOptionHelpers.ParseKvTierMode(arg["--kv-tier=".Length..]);
+            }
+            else if (arg is "--clasp")
+            {
+                enableClasp = true;
+            }
+            else if (arg is "--no-clasp")
+            {
+                enableClasp = false;
+            }
+            else if (arg is "--clasp-keep-ratio")
+            {
+                string val = CliOptionHelpers.RequireValue(args, ref i, arg);
+                if (!double.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out claspKeepLayerRatio) || claspKeepLayerRatio < 0.1 || claspKeepLayerRatio > 1.0)
+                    throw new ArgumentException($"Invalid --clasp-keep-ratio '{val}'. Expected a float in [0.1, 1.0].");
+                enableClasp = true;
+            }
+            else if (arg.StartsWith("--clasp-keep-ratio=", StringComparison.Ordinal))
+            {
+                string val = arg["--clasp-keep-ratio=".Length..];
+                if (!double.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out claspKeepLayerRatio) || claspKeepLayerRatio < 0.1 || claspKeepLayerRatio > 1.0)
+                    throw new ArgumentException($"Invalid --clasp-keep-ratio '{val}'. Expected a float in [0.1, 1.0].");
+                enableClasp = true;
+            }
+            else if (arg is "--eagle3-sidecar" or "--peagle-sidecar")
+            {
+                eagle3SidecarPath = CliOptionHelpers.RequireValue(args, ref i, arg);
+            }
+            else if (arg.StartsWith("--eagle3-sidecar=", StringComparison.Ordinal))
+            {
+                eagle3SidecarPath = arg["--eagle3-sidecar=".Length..];
+            }
+            else if (arg.StartsWith("--peagle-sidecar=", StringComparison.Ordinal))
+            {
+                eagle3SidecarPath = arg["--peagle-sidecar=".Length..];
+            }
+            else if (arg is "--strixe2-dir")
+            {
+                strixe2ColdDir = CliOptionHelpers.RequireValue(args, ref i, arg);
+            }
+            else if (arg.StartsWith("--strixe2-dir=", StringComparison.Ordinal))
+            {
+                strixe2ColdDir = arg["--strixe2-dir=".Length..];
             }
             else if (arg is "--lora")
             {
@@ -334,7 +404,13 @@ public static class ServeCommandHandler
             sttModelPath,
             ttsReferenceWavPath,
             ttsDevice,
-            maxSeqLen);
+            maxSeqLen,
+            enableClasp,
+            claspKeepLayerRatio,
+            prefillPrecision,
+            kvTierMode,
+            eagle3SidecarPath,
+            strixe2ColdDir);
     }
 
     internal static MediaDevicePreference ParseMediaDevicePreference(string raw)
@@ -729,8 +805,23 @@ public static class ServeCommandHandler
             totalKvBlocks: totalBlocks,
             maxBatchSize: maxBatch,
             maxSeqLen: effectiveMaxSeqLen,
+            seed: null,
+            defaultReasoningLoopMinPeriod: 1,
+            useGpu: true,
+            prefillChunkSize: ContinuousBatchEngine.DefaultPrefillChunkSize,
             defaultMaxReasoningTokens: opts.MaxThinkTokens,
-            kvCachePrecision: opts.KvPrecision);
+            kvCachePrecision: opts.KvPrecision,
+            enableSpeculativeDecoding: true,
+            maxDraftTokens: 4,
+            speculativeBatchThreshold: 4,
+            mtpSidecarPath: null,
+            maxWaitingQueueSize: 0,
+            enableClasp: opts.EnableClasp,
+            claspKeepLayerRatio: opts.ClaspKeepLayerRatio,
+            prefillPrecision: opts.PrefillPrecision,
+            kvTierMode: opts.KvTierMode,
+            eagle3SidecarPath: opts.Eagle3SidecarPath,
+            strixe2ColdDir: opts.Strixe2ColdDir);
 
         if (!engine.ActiveBackend.Contains("CUDA", StringComparison.OrdinalIgnoreCase) &&
             !string.IsNullOrWhiteSpace(CudaPagedTransformerRunner.LastFallbackReason))
@@ -833,7 +924,13 @@ public static class ServeCommandHandler
         Console.WriteLine("  -c, --max-seq-len <int>              Max sequence context length in tokens (default: blocks * 16)");
         Console.WriteLine("  -b, --batch-size <int>               Max concurrent sequences (default: 16)");
         Console.WriteLine("  --name <string>                      Model tag alias (default: filename without extension)");
-        Console.WriteLine("  --kv-precision <auto|fp16|fp8|q8_0|q4_0|fp32> KV-cache precision (default: auto)");
+        Console.WriteLine("  --kv-precision <auto|fp16|fp8|q8_0|q4_0|tq3|fp32> KV-cache precision (default: auto)");
+        Console.WriteLine("  --prefill-precision <auto|fp16|sage2> Prefill attention precision (sage2 = SageAttention2++ INT8 dp4a)");
+        Console.WriteLine("  --kv-tier <vram|ram-quest>           KV tiering mode (ram-quest = Quest + MFlashKV 2-layer lookahead)");
+        Console.WriteLine("  --clasp / --no-clasp                 Enable training-free CLaSp layer-skip self-speculation");
+        Console.WriteLine("  --clasp-keep-ratio <0.1..1.0>        Active layer ratio for CLaSp drafting (default: 0.5)");
+        Console.WriteLine("  --eagle3-sidecar <path.gguf>         Optional P-EAGLE / EAGLE-3 draft head GGUF sidecar");
+        Console.WriteLine("  --strixe2-dir <dir>                  Optional STRIXE2 2.25 bpw HTQ2 cold-expert directory");
         Console.WriteLine("  --lora <[name=]path>                 Hot-load 0x41524F4C LoRA adapter (repeatable)");
         Console.WriteLine("  --max-think-tokens <auto|off|0|N>    Default reasoning <think> token budget (default: auto)");
         Console.WriteLine("  --sleep-memory / --no-sleep-memory   Enable/disable HOPE+MemEx sleep consolidation (default: on)");
