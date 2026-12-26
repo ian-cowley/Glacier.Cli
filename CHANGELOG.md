@@ -2,6 +2,63 @@
 
 All notable changes to `Glacier.Cli` are documented here.
 
+## v1.6.24 (2026-12-26)
+
+- **Dependency Alignment (`PR #52`):** Aligned `Glacier.Inference` (`1.17.7`) and `Glacier.Serve` (`1.14.6`), bringing True 3-bit TurboQuant KV (`--kv-precision tq3`, `4.57x–5.22x` VRAM reduction vs FP16), LeanAttention Stream-K paged decode, D3D12 Gemma 4 compact SWA ring KV, CUDA/HIP `SageAttention2++` SmoothK INT8 `dp4a` prefill, GPU `P-EAGLE`/`EAGLE-3` draft head, `FlatQuant` Kronecker + `STRIXE2` SoA HTQ2 cold-expert GEMV, and `Quest` + `MFlashKV` 2-layer async lookahead.
+
+## v1.6.23 (2026-12-26)
+
+- **Dependency Alignment (`PR #50`):** Aligned `Glacier.Inference` (`1.17.5`) and `Glacier.Serve` (`1.14.4`), bringing Fate cross-layer MoE gate prefetch (`/health` & `/metrics` recall telemetry), CLaSp training-free layer-skip self-speculation, 4-lane `Q8_1` `dp4a` MXFP4/`Q8_0` CUDA kernels, and async copy-stream `ExpertSlabCache`.
+
+## v1.6.22 (2026-12-26)
+
+- **Dependency Alignment (`PR #48`):** Aligned `Glacier.Inference` (`1.17.3`) and `Glacier.Serve` (`1.14.3`), bringing Track A zero-sync multi-expert CUDA MoE fusion, Track B-CUDA dynamic LFU+LRU `CudaExpertSlabCache`, Wave32/Wave64 HIP-clean MXFP4/router kernels, and sticky GPU device-lost fail-fast HTTP `503` / SSE error handling.
+
+## v1.6.21 (2026-12-26)
+
+- **Dependency Alignment (`PR #46`):** Aligned `Glacier.Inference` (`1.17.2`) and `Glacier.Serve` (`1.14.2`), bringing SM80+ Tensor Core FlashAttention-2 Paged Prefill plus KV-first allocation and `maxConcurrentSequences`-sized compact SWA ring pools fitting 24/24 `gpt-oss-20b-MXFP4` layers in 12 GB VRAM.
+
+## v1.6.20 (2026-12-26)
+
+- **Dependency Alignment (`PR #44`):** Aligned `Glacier.Inference` (`1.17.1`) and `Glacier.Serve` (`1.14.1`) for compact SWA-128 ring-buffer KV pools, fused MXFP4 CUDA kernels, fast 2-barrier `Q8` CPU Tiered MoE + AVX2 `VecDotMXFP4`, OpenAI Harmony chat template & channel reasoning parser, and DeepSeek implicit leading `</think>` extraction.
+
+## v1.6.19 (2026-12-26)
+
+- **CUDA Fallback Diagnostics & MoE Alignment (`PR #42`):** Aligned `Glacier.Inference` (`1.17.0`) and `Glacier.Serve` (`1.14.0`) for native CUDA Tiered MoE, YaRN RoPE, and OpenAI `gpt-oss` MXFP4, and surfaced `CudaPagedTransformerRunner.LastFallbackReason` warnings on `stderr` when `glacier serve` falls back from CUDA.
+
+## v1.6.18 (2026-12-26)
+
+- **Long-Context `glacier serve` Scaling (`PR #40`):** Scaled `ContinuousBatchEngine` `maxSeqLen` cleanly from `--blocks` / `-c` (`--max-seq-len`), logged resolved `MaxSeqLen` on startup, and aligned `Glacier.Serve 1.13.4`.
+
+## v1.6.17 (2026-12-26)
+
+- **Bounce `--escalate-on-fail` Flag (`PR #38`):** Exposed `--escalate-on-fail` / `--no-escalate-on-fail` in `glacier bounce` and aligned `Glacier.Serve 1.13.3`.
+
+## v1.6.16 (2026-12-26)
+
+- **Bounce Verifier Alignment (`PR #36`):** Aligned `Glacier.Serve 1.13.2` (task classification precedence, `UnifiedDiff`/`Regex` verifiers, reasoning/timings passthrough) and updated active bounce verifier summary.
+
+## v1.6.15 (2026-12-25)
+
+- **Verify-First Bounce Mode (`PR #34`):** Added `--verify-first` (`--lazy-critic`) zero-upfront-critic mode to `glacier bounce` and aligned `Glacier.Serve 1.13.1` and `Glacier.Tune 1.12.0` (pure-C# Gemma 4 Dense training).
+
+## v1.6.14 (2026-12-25)
+
+- **Bounce Runtime/Compiler Verifier Flags (`PR #32`):** Exposed `--critic-timeout`, `--runtime-tests`/`--no-runtime-tests`, `--python-runtime-timeout`, and `--dxc` plus active-verifier startup banner in `glacier bounce`; aligned `Glacier.Serve 1.13.0`.
+
+## v1.6.13 (2026-12-25)
+
+- **Pure-C# DPO Training & Adapter Chaining (`PR #30`):** Exposed `--dpo`, `--beta`, `--label-smoothing`, `--sft-anchor-weight`, `--ref-logprobs-cache`, `--init-adapter` chaining with rank/alpha auto-inheritance, live SFT/DPO step telemetry, and `--merge-quant`/`--quant` target quantization in `glacier tune`/`merge`; aligned `Glacier.Inference 1.16.3` and `Glacier.Tune 1.11.0` (native LFM3 support).
+
+## v1.6.12 (2026-12-24)
+
+- **Standalone Qwen3-TTS Serving (`PR #28`):** Added `--tts-model`, `--tts-reference-wav`, and `--tts-device` (`auto|cuda|hip|rocm|metal|cpu`) with active Talker/Decoder backend logging; aligned `Glacier.Inference 1.16.2`, `Glacier.Media 1.4.0`, `Glacier.Serve 1.12.2`, `Glacier.Clavier 1.3.0`, `Glacier.Gpu 2.1.0`, and `Glacier.Vector 2.1.0`.
+- **Hygiene (`PR #26`):** Replaced private LAN IPs in test fixtures with RFC-5737 addresses.
+
+## v1.6.11 (2026-12-20)
+
+- **Agent NDJSON Streaming & Input Hardening (`PR #21`, `PR #23`):** Added `--json-events` NDJSON streaming (`AgentEventsJsonContext`, strict LF line endings, `DataJson` 64K cap, broken-pipe safety), bounded `--prompt-file`/`--stdin` UTF-8 caps, strict incomplete/failure run reporting, Bearer plain-HTTP endpoint guards, and hardened Wave 3 installers and `glacier pull` range/token/sidecar checks.
+
 ## v1.6.10 (2026-12-10)
 
 - **Dependency Alignment:** Aligned `Glacier.Agent` (`1.9.0`) and `Glacier.Serve` (`1.9.9`) dependencies.
