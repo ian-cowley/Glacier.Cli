@@ -199,7 +199,7 @@ public static class BounceCommandHandler
             ? $"Python syntax+runtime ({opts.PythonRuntimeTimeoutSeconds}s)"
             : "Python syntax-only";
 
-        return $"{csharp}, {hlsl}, HTML/CSS/JS, {python}, <tool_call>, FINAL_ANSWER";
+        return $"{csharp}, {hlsl}, HTML/CSS/JS, {python}, UnifiedDiff, Regex, <tool_call>, FINAL_ANSWER";
     }
 
     public static void RegisterEndpoints(GlacierServeApp app, PeerBounceService bounceService, string modelAlias = "Glacier-3Machine-Bounce")
