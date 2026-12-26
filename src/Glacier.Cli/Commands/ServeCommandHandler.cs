@@ -732,6 +732,14 @@ public static class ServeCommandHandler
             defaultMaxReasoningTokens: opts.MaxThinkTokens,
             kvCachePrecision: opts.KvPrecision);
 
+        if (!engine.ActiveBackend.Contains("CUDA", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(CudaPagedTransformerRunner.LastFallbackReason))
+        {
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.Error.WriteLine($"[Warn] CUDA PagedAttention unavailable ({CudaPagedTransformerRunner.LastFallbackReason}); using {engine.ActiveBackend}.");
+            Console.ResetColor();
+        }
+
         foreach (var lora in loras)
         {
             engine.LoadLoraAdapter(lora.Name, lora.Path);
