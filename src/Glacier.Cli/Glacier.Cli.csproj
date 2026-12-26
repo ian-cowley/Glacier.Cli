@@ -12,8 +12,9 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>glacier</ToolCommandName>
     <PackageId>Glacier.Cli</PackageId>
-    <Version>1.6.22</Version>
-    <PackageReleaseNotes>v1.6.22: Aligned Glacier.Inference 1.17.3 + Glacier.Serve 1.14.3 (Zero-Sync Multi-Expert MXFP4/Q4_K/Q8_0 CUDA MoE fusion, Strata-style dynamic LFU+LRU CudaExpertSlabCache for overflowing MoE models on 8-12 GB GPUs, Wave32/Wave64 HIP-clean MXFP4/router kernels, and sticky GPU device-lost fail-fast HTTP 503 / SSE error handling).
+    <Version>1.6.23</Version>
+    <PackageReleaseNotes>v1.6.23: Aligned Glacier.Inference 1.17.5 + Glacier.Serve 1.14.4 (Fate cross-layer MoE gate prefetch with /health &amp; /metrics recall telemetry, CLaSp training-free in-context layer-skip self-speculation, 4-lane Q8_1 dp4a MXFP4/Q8_0 CUDA kernels, and async copy-stream ExpertSlabCache).
+v1.6.22: Aligned Glacier.Inference 1.17.3 + Glacier.Serve 1.14.3 (Zero-Sync Multi-Expert MXFP4/Q4_K/Q8_0 CUDA MoE fusion, Strata-style dynamic LFU+LRU CudaExpertSlabCache for overflowing MoE models on 8-12 GB GPUs, Wave32/Wave64 HIP-clean MXFP4/router kernels, and sticky GPU device-lost fail-fast HTTP 503 / SSE error handling).
 v1.6.21: Aligned Glacier.Inference 1.17.2 + Glacier.Serve 1.14.2 (SM80+ Tensor Core FlashAttention-2 Paged Prefill eliminating the 8K-32K long-context prefill cliff, plus KV-first allocation and maxConcurrentSequences-sized compact SWA ring pools fitting 24/24 gpt-oss-20b-MXFP4 layers 100% in 12 GB VRAM).
 v1.6.20: Aligned Glacier.Inference 1.17.1 + Glacier.Serve 1.14.1 (compact SWA-128 ring-buffer KV pool fitting 24/24 gpt-oss-20b-MXFP4 layers in 12 GB VRAM, fused MXFP4 CUDA kernels, fast 2-barrier Q8 CPU Tiered MoE + AVX2 VecDotMXFP4, OpenAI Harmony chat template &amp; channel reasoning parser, and DeepSeek implicit leading &lt;/think&gt; extraction).
 v1.6.19: Aligned Glacier.Inference 1.17.0 + Glacier.Serve 1.14.0 (native NVIDIA CUDA Tiered MoE, YaRN RoPE, OpenAI gpt-oss MXFP4 + attention sinks + SWA + Split-KV PagedAttention) and surfaced CudaPagedTransformerRunner.LastFallbackReason warnings on stderr when glacier serve falls back from CUDA.
