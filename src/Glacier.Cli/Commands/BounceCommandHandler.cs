@@ -26,7 +26,8 @@ public static class BounceCommandHandler
         bool EnableRuntimeTests = true,
         int PythonRuntimeTimeoutSeconds = 4,
         string? DxcPath = null,
-        bool VerifyFirst = false);
+        bool VerifyFirst = false,
+        bool EscalateOnFail = false);
 
     public static BounceCliOptions ParseOptions(string[] args)
     {
@@ -43,6 +44,7 @@ public static class BounceCommandHandler
         int pythonRuntimeTimeoutSeconds = 4;
         string? dxcPath = null;
         bool verifyFirst = false;
+        bool escalateOnFail = false;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -113,6 +115,12 @@ public static class BounceCommandHandler
                 case "--no-verify-first":
                     verifyFirst = false;
                     break;
+                case "--escalate-on-fail":
+                    escalateOnFail = true;
+                    break;
+                case "--no-escalate-on-fail":
+                    escalateOnFail = false;
+                    break;
                 default:
                     throw new ArgumentException($"Unknown option '{arg}'.");
             }
@@ -131,7 +139,8 @@ public static class BounceCommandHandler
             enableRuntimeTests,
             pythonRuntimeTimeoutSeconds,
             dxcPath,
-            verifyFirst);
+            verifyFirst,
+            escalateOnFail);
     }
 
     public static string? ResolveDefaultHarnessPath(string? currentDirectory = null, string? baseDirectory = null)
@@ -170,13 +179,15 @@ public static class BounceCommandHandler
             compilerBounceEnabled: opts.CompilerBounceEnabled,
             maxRepairs: opts.MaxRepairs,
             criticTimeout: TimeSpan.FromSeconds(opts.CriticTimeoutSeconds),
-            verifyFirst: opts.VerifyFirst);
+            verifyFirst: opts.VerifyFirst,
+            escalateOnFail: opts.EscalateOnFail);
     }
 
     public static string FormatModeSummary(BounceCliOptions opts)
     {
         ArgumentNullException.ThrowIfNull(opts);
-        return opts.VerifyFirst ? "Verify-First (lazy critic)" : "Standard (upfront critic)";
+        string baseMode = opts.VerifyFirst ? "Verify-First (lazy critic)" : "Standard (upfront critic)";
+        return opts.EscalateOnFail ? $"{baseMode} + Escalate-on-Fail" : baseMode;
     }
 
     public static string FormatActiveVerifiersSummary(
@@ -335,6 +346,7 @@ public static class BounceCommandHandler
         Console.WriteLine("  --npu-critic                         Shorthand for --critic auto-npu (zero-VRAM NPU critic offload)");
         Console.WriteLine("  --critic-timeout <sec>               Peer critic HTTP timeout in seconds (default: 45)");
         Console.WriteLine("  --verify-first, --lazy-critic        Skip upfront critic; verify first draft locally and consult critic only on repair");
+        Console.WriteLine("  --escalate-on-fail / --no-escalate-on-fail Escalate directly to --critic if primary still fails verification after max repairs");
         Console.WriteLine("  --host <string>                      Listening host (default: 127.0.0.1)");
         Console.WriteLine("  -p, --port <int>                     Listening port (default: 18090)");
         Console.WriteLine("  --harness <path>                     Optional EvaluationHarness executable (Roslyn C# & DXC HLSL)");
