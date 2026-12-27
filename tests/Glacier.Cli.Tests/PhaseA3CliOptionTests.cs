@@ -39,4 +39,35 @@ public sealed class PhaseA3CliOptionTests
         Assert.Throws<ArgumentException>(() => ServeCommandHandler.ParseOptions(["model.gguf", "--kv-tier", "nvme"]));
         Assert.Throws<ArgumentException>(() => ServeCommandHandler.ParseOptions(["model.gguf", "--clasp-keep-ratio", "0.05"]));
     }
+
+    [Fact]
+    public void ServeCommandHandler_Parses_And_Validates_PhaseC2_Flags()
+    {
+        var optsSpace = ServeCommandHandler.ParseOptions(
+        [
+            "model.gguf",
+            "--modes-top-p", "0.85",
+            "--moe-spec-budget", "16",
+            "--mtp-shortlist-rows", "16384"
+        ]);
+        Assert.Equal(0.85f, optsSpace.ModesTopP, precision: 5);
+        Assert.Equal(16, optsSpace.MoeSpecBudget);
+        Assert.Equal(16384, optsSpace.MtpShortlistRows);
+
+        var optsEq = ServeCommandHandler.ParseOptions(
+        [
+            "model.gguf",
+            "--modes-top-p=0.90",
+            "--moe-spec-budget=24",
+            "--mtp-shortlist-rows=32768"
+        ]);
+        Assert.Equal(0.90f, optsEq.ModesTopP, precision: 5);
+        Assert.Equal(24, optsEq.MoeSpecBudget);
+        Assert.Equal(32768, optsEq.MtpShortlistRows);
+
+        Assert.Throws<ArgumentException>(() => ServeCommandHandler.ParseOptions(["model.gguf", "--modes-top-p", "1.5"]));
+        Assert.Throws<ArgumentException>(() => ServeCommandHandler.ParseOptions(["model.gguf", "--modes-top-p", "-0.1"]));
+        Assert.Throws<ArgumentException>(() => ServeCommandHandler.ParseOptions(["model.gguf", "--moe-spec-budget", "-1"]));
+        Assert.Throws<ArgumentException>(() => ServeCommandHandler.ParseOptions(["model.gguf", "--mtp-shortlist-rows", "-4"]));
+    }
 }

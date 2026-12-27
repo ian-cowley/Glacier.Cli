@@ -2,6 +2,10 @@
 
 All notable changes to `Glacier.Cli` are documented here.
 
+## v1.6.27 (2026-12-27)
+
+- **NVIDIA CUDA Propagation Wave CLI Flags & Runtime Alignment:** Exposed `--modes-top-p <0..1>` (normalized within-Top-K MoDES expert skipping), `--moe-spec-budget <N>` (opt-in MoE-Spec verify-only distinct expert budget), and `--mtp-shortlist-rows <N>` (FR-Spec frequency-ranked draft vocabulary shortlist) in `glacier serve`; documented the prebuilt HuggingFace `Qwen3-Coder-30B-A3B-Glacier-STRIXE2-Cold` pack in `README.md`; aligned `Glacier.Inference 1.18.3` (Paged Single-Token Zero-Sync Decode CUDA Graphs for dense & full-GPU MoE such as `gpt-oss-20b-MXFP4`, zero-barrier warp-register & projection-debiased 3-bit `TQ3` single-CTA + Stream-K decode, embedded `frspec.gemma4_top32k.bin`) and `Glacier.Serve 1.15.2` (per-slot `UploadBlockTable` dirty-tracking cache + `/health`/`/metrics` telemetry).
+
 ## v1.6.26 (2026-12-26)
 
 - **Live `STRIXE2 + FlatQuant` & `P-EAGLE` CUDA Fixes:** Aligned `Glacier.Inference 1.18.2` (auto-loading per-layer `flatquant_factors.safetensors` + fail-fast guard in `--strixe2-dir`, fixed `LaunchMoeFfnBatch` `STRIXE2` `HTQ2` prefill dispatch, GPU hidden-state capture + shared `GpuContext`) and `Glacier.Serve 1.15.1` (`--eagle3-sidecar` VRAM pre-reservation preserving `512 MiB` WDDM slab headroom, live GPU hidden-state capture firing `P-EAGLE` rounds on CUDA, and `/health` + `/metrics` `eagle3_rounds` telemetry).

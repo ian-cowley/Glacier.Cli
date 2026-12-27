@@ -39,6 +39,10 @@ glacier run model.gguf "Explain KV caching concisely" --kv-precision auto
 # 2. Serve OpenAI (/v1/chat/completions) and Ollama (/api/chat) APIs locally
 glacier serve model.gguf --host 127.0.0.1 --port 11434 --blocks 1024 --batch-size 16
 
+# 2a. Serve 30B MoE on 12 GB VRAM with STRIXE2 2.25 bpw cold-expert pack + TQ3 KV + MoDES
+# Prebuilt pack: https://huggingface.co/spuriousbugfix/Qwen3-Coder-30B-A3B-Glacier-STRIXE2-Cold
+glacier serve Qwen3-Coder-30B-A3B-Q4_K_M.gguf --strixe2-dir ./Qwen3-Coder-30B-A3B-Glacier-STRIXE2-Cold --kv-precision tq3 --modes-top-p 0.85 --port 11434
+
 # 2b. Standalone neural TTS/STT media serving (Qwen3-TTS-12Hz-1.7B, Kokoro-82M, KittenTTS, Whisper)
 glacier serve --tts-model models/qwen3-tts-1.7b-base --tts-reference-wav narrator.wav --tts-device cuda --port 11435
 
