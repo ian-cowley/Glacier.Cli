@@ -56,7 +56,10 @@ public static class ServeCommandHandler
         PrefillAttentionPrecision PrefillPrecision = PrefillAttentionPrecision.Auto,
         KvTierMode KvTierMode = KvTierMode.VramOnly,
         string? Eagle3SidecarPath = null,
-        string? Strixe2ColdDir = null);
+        string? Strixe2ColdDir = null,
+        float ModesTopP = 0f,
+        int MoeSpecBudget = 0,
+        int MtpShortlistRows = 0);
 
     public static ServeCliOptions ParseOptions(string[] args)
     {
@@ -93,6 +96,9 @@ public static class ServeCommandHandler
         KvTierMode kvTierMode = KvTierMode.VramOnly;
         string? eagle3SidecarPath = null;
         string? strixe2ColdDir = null;
+        float modesTopP = 0f;
+        int moeSpecBudget = 0;
+        int mtpShortlistRows = 0;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -207,6 +213,42 @@ public static class ServeCommandHandler
             else if (arg.StartsWith("--strixe2-dir=", StringComparison.Ordinal))
             {
                 strixe2ColdDir = arg["--strixe2-dir=".Length..];
+            }
+            else if (arg is "--modes-top-p")
+            {
+                string val = CliOptionHelpers.RequireValue(args, ref i, arg);
+                if (!float.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out modesTopP) || !float.IsFinite(modesTopP) || modesTopP < 0f || modesTopP > 1f)
+                    throw new ArgumentException($"Invalid --modes-top-p '{val}'. Expected a float in [0.0, 1.0] (0 or 1 disables skipping).");
+            }
+            else if (arg.StartsWith("--modes-top-p=", StringComparison.Ordinal))
+            {
+                string val = arg["--modes-top-p=".Length..];
+                if (!float.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out modesTopP) || !float.IsFinite(modesTopP) || modesTopP < 0f || modesTopP > 1f)
+                    throw new ArgumentException($"Invalid --modes-top-p '{val}'. Expected a float in [0.0, 1.0] (0 or 1 disables skipping).");
+            }
+            else if (arg is "--moe-spec-budget")
+            {
+                string val = CliOptionHelpers.RequireValue(args, ref i, arg);
+                if (!int.TryParse(val, out moeSpecBudget) || moeSpecBudget < 0)
+                    throw new ArgumentException($"Invalid --moe-spec-budget '{val}'. Expected 0 (disabled) or a positive integer.");
+            }
+            else if (arg.StartsWith("--moe-spec-budget=", StringComparison.Ordinal))
+            {
+                string val = arg["--moe-spec-budget=".Length..];
+                if (!int.TryParse(val, out moeSpecBudget) || moeSpecBudget < 0)
+                    throw new ArgumentException($"Invalid --moe-spec-budget '{val}'. Expected 0 (disabled) or a positive integer.");
+            }
+            else if (arg is "--mtp-shortlist-rows")
+            {
+                string val = CliOptionHelpers.RequireValue(args, ref i, arg);
+                if (!int.TryParse(val, out mtpShortlistRows) || mtpShortlistRows < 0)
+                    throw new ArgumentException($"Invalid --mtp-shortlist-rows '{val}'. Expected 0 (disabled) or a positive integer.");
+            }
+            else if (arg.StartsWith("--mtp-shortlist-rows=", StringComparison.Ordinal))
+            {
+                string val = arg["--mtp-shortlist-rows=".Length..];
+                if (!int.TryParse(val, out mtpShortlistRows) || mtpShortlistRows < 0)
+                    throw new ArgumentException($"Invalid --mtp-shortlist-rows '{val}'. Expected 0 (disabled) or a positive integer.");
             }
             else if (arg is "--lora")
             {
@@ -410,7 +452,10 @@ public static class ServeCommandHandler
             prefillPrecision,
             kvTierMode,
             eagle3SidecarPath,
-            strixe2ColdDir);
+            strixe2ColdDir,
+            modesTopP,
+            moeSpecBudget,
+            mtpShortlistRows);
     }
 
     internal static MediaDevicePreference ParseMediaDevicePreference(string raw)
@@ -821,7 +866,10 @@ public static class ServeCommandHandler
             prefillPrecision: opts.PrefillPrecision,
             kvTierMode: opts.KvTierMode,
             eagle3SidecarPath: opts.Eagle3SidecarPath,
-            strixe2ColdDir: opts.Strixe2ColdDir);
+            strixe2ColdDir: opts.Strixe2ColdDir,
+            modesTopP: opts.ModesTopP,
+            moeSpecBudget: opts.MoeSpecBudget,
+            mtpShortlistRows: opts.MtpShortlistRows);
 
         if (!engine.ActiveBackend.Contains("CUDA", StringComparison.OrdinalIgnoreCase) &&
             !string.IsNullOrWhiteSpace(CudaPagedTransformerRunner.LastFallbackReason))
@@ -931,6 +979,9 @@ public static class ServeCommandHandler
         Console.WriteLine("  --clasp-keep-ratio <0.1..1.0>        Active layer ratio for CLaSp drafting (default: 0.5)");
         Console.WriteLine("  --eagle3-sidecar <path.gguf>         Optional P-EAGLE / EAGLE-3 draft head GGUF sidecar");
         Console.WriteLine("  --strixe2-dir <dir>                  Optional STRIXE2 2.25 bpw HTQ2 cold-expert directory");
+        Console.WriteLine("  --modes-top-p <0..1>                 Optional MoDES normalized within-Top-K expert skipping threshold (0=off)");
+        Console.WriteLine("  --moe-spec-budget <int>              Optional MoE-Spec verify-only distinct expert budget per layer (0=off)");
+        Console.WriteLine("  --mtp-shortlist-rows <int>           Optional FR-Spec MTP draft vocabulary shortlist rows (e.g. 16384/32768)");
         Console.WriteLine("  --lora <[name=]path>                 Hot-load 0x41524F4C LoRA adapter (repeatable)");
         Console.WriteLine("  --max-think-tokens <auto|off|0|N>    Default reasoning <think> token budget (default: auto)");
         Console.WriteLine("  --sleep-memory / --no-sleep-memory   Enable/disable HOPE+MemEx sleep consolidation (default: on)");
