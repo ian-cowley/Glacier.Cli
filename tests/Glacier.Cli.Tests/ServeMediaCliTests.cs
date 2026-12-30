@@ -5,6 +5,7 @@ using System.IO;
 using Glacier.Cli.Commands;
 using Glacier.Media;
 using Glacier.Media.Audio.Qwen3Tts;
+using Glacier.Media.Video.Ltx2;
 using Xunit;
 
 public sealed class ServeMediaCliTests
@@ -104,5 +105,50 @@ public sealed class ServeMediaCliTests
         var optsExplicit = ServeCommandHandler.ParseOptions(["model.gguf", "--blocks", "2304"]);
         Assert.Null(optsExplicit.MaxSeqLen);
         Assert.Equal(2304, optsExplicit.TotalBlocks);
+    }
+
+    [Fact]
+    public void ParseOptions_SupportsNativeImageAndVideoMediaFlags()
+    {
+        var opts = ServeCommandHandler.ParseOptions(
+        [
+            "--image-model", "flux-schnell.gguf",
+            "--image-vae", "ae.safetensors",
+            "--image-clip", "clip_l.safetensors",
+            "--image-t5", "t5xxl.gguf",
+            "--video-model", "models/ltx-2",
+            "--video-lora=distilled.safetensors",
+            "--video-quant", "q8_0",
+            "--media-device", "cuda",
+            "--port", "11440"
+        ]);
+
+        Assert.Null(opts.ModelPath);
+        Assert.Equal("flux-schnell.gguf", opts.ImageModelPath);
+        Assert.Equal("ae.safetensors", opts.ImageVaePath);
+        Assert.Equal("clip_l.safetensors", opts.ImageClipPath);
+        Assert.Equal("t5xxl.gguf", opts.ImageT5Path);
+        Assert.Equal("models/ltx-2", opts.VideoModelPath);
+        Assert.Equal("distilled.safetensors", opts.VideoLoraPath);
+        Assert.Equal(Ltx2WeightPrecision.Q8_0, opts.VideoQuant);
+        Assert.Equal(MediaDevicePreference.Cuda, opts.MediaDevice);
+        Assert.Equal(11440, opts.Port);
+    }
+
+    [Theory]
+    [InlineData("bf16", Ltx2WeightPrecision.Bf16)]
+    [InlineData("q8", Ltx2WeightPrecision.Q8_0)]
+    [InlineData("q8_0", Ltx2WeightPrecision.Q8_0)]
+    [InlineData("q4", Ltx2WeightPrecision.Q4_0)]
+    [InlineData("q4_0", Ltx2WeightPrecision.Q4_0)]
+    public void ParseLtx2WeightPrecision_ParsesValidValues(string raw, Ltx2WeightPrecision expected)
+    {
+        Assert.Equal(expected, ServeCommandHandler.ParseLtx2WeightPrecision(raw));
+    }
+
+    [Fact]
+    public void ParseLtx2WeightPrecision_ThrowsOnInvalidValue()
+    {
+        Assert.Throws<ArgumentException>(() => ServeCommandHandler.ParseLtx2WeightPrecision("fp64"));
     }
 }

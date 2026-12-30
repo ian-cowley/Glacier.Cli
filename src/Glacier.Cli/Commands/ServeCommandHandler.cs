@@ -15,6 +15,9 @@ using Glacier.Media.Audio;
 using Glacier.Media.Audio.Kitten;
 using Glacier.Media.Audio.Qwen3Tts;
 using Glacier.Media.Audio.Whisper;
+using Glacier.Media.Image.Gguf;
+using Glacier.Media.Video;
+using Glacier.Media.Video.Ltx2;
 using Glacier.Serve.Daemons;
 using Glacier.Serve.Inference.Batching;
 using Glacier.Serve.Inference.Bounce;
@@ -60,7 +63,17 @@ public static class ServeCommandHandler
         float ModesTopP = 0f,
         int MoeSpecBudget = 0,
         int MtpShortlistRows = 0,
-        int LoraBankSize = 0);
+        int LoraBankSize = 0,
+        string? ImageModelPath = null,
+        string? ImageVaePath = null,
+        string? ImageClipPath = null,
+        string? ImageT5Path = null,
+        string? VideoModelPath = null,
+        string? VideoVaePath = null,
+        string? VideoT5Path = null,
+        string? VideoLoraPath = null,
+        Ltx2WeightPrecision VideoQuant = Ltx2WeightPrecision.Q4_0,
+        MediaDevicePreference MediaDevice = MediaDevicePreference.Auto);
 
     public static ServeCliOptions ParseOptions(string[] args)
     {
@@ -101,6 +114,16 @@ public static class ServeCommandHandler
         int moeSpecBudget = 0;
         int mtpShortlistRows = 0;
         int loraBankSize = 0;
+        string? imageModelPath = null;
+        string? imageVaePath = null;
+        string? imageClipPath = null;
+        string? imageT5Path = null;
+        string? videoModelPath = null;
+        string? videoVaePath = null;
+        string? videoT5Path = null;
+        string? videoLoraPath = null;
+        Ltx2WeightPrecision videoQuant = Ltx2WeightPrecision.Q4_0;
+        MediaDevicePreference mediaDevice = MediaDevicePreference.Auto;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -417,6 +440,86 @@ public static class ServeCommandHandler
             {
                 sttModelPath = arg["--stt-model=".Length..];
             }
+            else if (arg is "--image-model")
+            {
+                imageModelPath = CliOptionHelpers.RequireValue(args, ref i, arg);
+            }
+            else if (arg.StartsWith("--image-model=", StringComparison.Ordinal))
+            {
+                imageModelPath = arg["--image-model=".Length..];
+            }
+            else if (arg is "--image-vae")
+            {
+                imageVaePath = CliOptionHelpers.RequireValue(args, ref i, arg);
+            }
+            else if (arg.StartsWith("--image-vae=", StringComparison.Ordinal))
+            {
+                imageVaePath = arg["--image-vae=".Length..];
+            }
+            else if (arg is "--image-clip")
+            {
+                imageClipPath = CliOptionHelpers.RequireValue(args, ref i, arg);
+            }
+            else if (arg.StartsWith("--image-clip=", StringComparison.Ordinal))
+            {
+                imageClipPath = arg["--image-clip=".Length..];
+            }
+            else if (arg is "--image-t5")
+            {
+                imageT5Path = CliOptionHelpers.RequireValue(args, ref i, arg);
+            }
+            else if (arg.StartsWith("--image-t5=", StringComparison.Ordinal))
+            {
+                imageT5Path = arg["--image-t5=".Length..];
+            }
+            else if (arg is "--video-model")
+            {
+                videoModelPath = CliOptionHelpers.RequireValue(args, ref i, arg);
+            }
+            else if (arg.StartsWith("--video-model=", StringComparison.Ordinal))
+            {
+                videoModelPath = arg["--video-model=".Length..];
+            }
+            else if (arg is "--video-vae")
+            {
+                videoVaePath = CliOptionHelpers.RequireValue(args, ref i, arg);
+            }
+            else if (arg.StartsWith("--video-vae=", StringComparison.Ordinal))
+            {
+                videoVaePath = arg["--video-vae=".Length..];
+            }
+            else if (arg is "--video-t5")
+            {
+                videoT5Path = CliOptionHelpers.RequireValue(args, ref i, arg);
+            }
+            else if (arg.StartsWith("--video-t5=", StringComparison.Ordinal))
+            {
+                videoT5Path = arg["--video-t5=".Length..];
+            }
+            else if (arg is "--video-lora")
+            {
+                videoLoraPath = CliOptionHelpers.RequireValue(args, ref i, arg);
+            }
+            else if (arg.StartsWith("--video-lora=", StringComparison.Ordinal))
+            {
+                videoLoraPath = arg["--video-lora=".Length..];
+            }
+            else if (arg is "--video-quant")
+            {
+                videoQuant = ParseLtx2WeightPrecision(CliOptionHelpers.RequireValue(args, ref i, arg));
+            }
+            else if (arg.StartsWith("--video-quant=", StringComparison.Ordinal))
+            {
+                videoQuant = ParseLtx2WeightPrecision(arg["--video-quant=".Length..]);
+            }
+            else if (arg is "--media-device")
+            {
+                mediaDevice = ParseMediaDevicePreference(CliOptionHelpers.RequireValue(args, ref i, arg));
+            }
+            else if (arg.StartsWith("--media-device=", StringComparison.Ordinal))
+            {
+                mediaDevice = ParseMediaDevicePreference(arg["--media-device=".Length..]);
+            }
             else if (modelPath == null && !arg.StartsWith('-'))
             {
                 modelPath = arg;
@@ -470,7 +573,30 @@ public static class ServeCommandHandler
             modesTopP,
             moeSpecBudget,
             mtpShortlistRows,
-            loraBankSize);
+            loraBankSize,
+            imageModelPath,
+            imageVaePath,
+            imageClipPath,
+            imageT5Path,
+            videoModelPath,
+            videoVaePath,
+            videoT5Path,
+            videoLoraPath,
+            videoQuant,
+            mediaDevice);
+    }
+
+    internal static Ltx2WeightPrecision ParseLtx2WeightPrecision(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            throw new ArgumentException("Invalid --video-quant value: expected 'bf16', 'q8_0', or 'q4_0'.");
+        return raw.Trim().ToLowerInvariant() switch
+        {
+            "bf16" => Ltx2WeightPrecision.Bf16,
+            "q8" or "q8_0" => Ltx2WeightPrecision.Q8_0,
+            "q4" or "q4_0" => Ltx2WeightPrecision.Q4_0,
+            _ => throw new ArgumentException($"Invalid --video-quant '{raw}'. Expected 'bf16', 'q8_0', or 'q4_0'.")
+        };
     }
 
     internal static MediaDevicePreference ParseMediaDevicePreference(string raw)
@@ -674,7 +800,51 @@ public static class ServeCommandHandler
 #pragma warning restore GLACIER_EXP001
         }
 
-        if (synth == null && recognizer == null)
+        DiffusionGgufPipeline? imagePipeline = null;
+        string imageModelId = "flux-schnell";
+        if (!string.IsNullOrWhiteSpace(opts.ImageModelPath))
+        {
+            if (!File.Exists(opts.ImageModelPath))
+                throw new FileNotFoundException($"Image model GGUF not found: '{opts.ImageModelPath}'.", opts.ImageModelPath);
+            var imgModel = DiffusionGgufModel.Open(opts.ImageModelPath);
+            imagePipeline = new DiffusionGgufPipeline(
+                imgModel,
+                vaeSafetensorsPath: opts.ImageVaePath,
+                clipSafetensorsPath: opts.ImageClipPath,
+                t5GgufPath: opts.ImageT5Path);
+            imageModelId = Path.GetFileNameWithoutExtension(opts.ImageModelPath).ToLowerInvariant();
+        }
+
+        Ltx2GenerationPipeline? ltx2Pipeline = null;
+        VideoGenerationPipeline? wanPipeline = null;
+        string videoModelId = "wan-2.1";
+        if (!string.IsNullOrWhiteSpace(opts.VideoModelPath))
+        {
+            string vidSpec = opts.VideoModelPath.Trim();
+            if (Directory.Exists(vidSpec) && Directory.Exists(Path.Combine(vidSpec, "transformer")))
+            {
+                ltx2Pipeline = Ltx2GenerationPipeline.LoadFromDirectory(
+                    vidSpec,
+                    precision: opts.VideoQuant,
+                    distilledLoraPath: opts.VideoLoraPath,
+                    devicePreference: opts.MediaDevice);
+                videoModelId = "ltx-2";
+            }
+            else if (File.Exists(vidSpec))
+            {
+                wanPipeline = new VideoGenerationPipeline(
+                    modelPath: vidSpec,
+                    t5Path: opts.VideoT5Path,
+                    vaePath: opts.VideoVaePath);
+                videoModelId = Path.GetFileNameWithoutExtension(vidSpec).ToLowerInvariant();
+            }
+            else
+            {
+                throw new FileNotFoundException($"Video model path not found (expected LTX-2 directory or Wan GGUF file): '{vidSpec}'.", vidSpec);
+            }
+        }
+
+        if (synth == null && recognizer == null && imagePipeline == null && ltx2Pipeline == null && wanPipeline == null)
             return null;
 
         return new OpenAiMediaService(new OpenAiMediaServiceOptions
@@ -684,7 +854,16 @@ public static class ServeCommandHandler
             TtsModelId = ttsModelId,
             SpeechRecognizer = recognizer,
             OwnsRecognizer = true,
-            SttModelId = "whisper-1"
+            SttModelId = "whisper-1",
+            ImagePipeline = imagePipeline,
+            OwnsImagePipeline = true,
+            ImageModelId = imageModelId,
+            VideoPipeline = wanPipeline,
+            OwnsVideoPipeline = true,
+            Ltx2VideoPipeline = ltx2Pipeline,
+            OwnsLtx2VideoPipeline = true,
+            VideoModelId = videoModelId,
+            PreferredDevice = opts.MediaDevice
         });
     }
 
@@ -716,7 +895,10 @@ public static class ServeCommandHandler
         int maxBatch = opts.MaxBatch;
 
         bool mediaOnly = string.IsNullOrEmpty(modelPath) &&
-            (!string.IsNullOrWhiteSpace(opts.TtsModelPath) || !string.IsNullOrWhiteSpace(opts.SttModelPath));
+            (!string.IsNullOrWhiteSpace(opts.TtsModelPath) ||
+             !string.IsNullOrWhiteSpace(opts.SttModelPath) ||
+             !string.IsNullOrWhiteSpace(opts.ImageModelPath) ||
+             !string.IsNullOrWhiteSpace(opts.VideoModelPath));
 
         if (string.IsNullOrEmpty(modelPath) && !mediaOnly)
         {
@@ -760,10 +942,14 @@ public static class ServeCommandHandler
             await mediaApp.StartAsync(mediaCts.Token);
             var caps = mediaOnlySvc.GetCapabilities();
             Console.ForegroundColor = ConsoleColor.Green;
-            Console.WriteLine($"[Ready] Glacier.Serve media server listening on http://{host}:{port} (TTS={caps.Engines.TtsModel ?? "none"}, Neural={caps.Engines.TtsNeural}, Voices={caps.Engines.TtsVoices?.Count ?? 0}, STT={caps.Engines.SttLoaded})");
+            Console.WriteLine($"[Ready] Glacier.Serve media server listening on http://{host}:{port} (TTS={caps.Engines.TtsModel ?? "none"}, STT={caps.Engines.SttLoaded}, Image={caps.Engines.ImageModel ?? "none"}, Video={caps.Engines.VideoModel ?? "none"})");
             Console.ResetColor();
             Console.WriteLine($"  • POST  http://{host}:{port}/v1/audio/speech");
             Console.WriteLine($"  • POST  http://{host}:{port}/v1/audio/transcriptions");
+            if (caps.Engines.ImageLoaded)
+                Console.WriteLine($"  • POST  http://{host}:{port}/v1/images/generations");
+            if (caps.Engines.VideoLoaded)
+                Console.WriteLine($"  • POST  http://{host}:{port}/v1/videos/generations");
             Console.WriteLine($"  • GET   http://{host}:{port}/v1/media/capabilities");
             Console.WriteLine($"  • GET   http://{host}:{port}/health");
             try
@@ -1022,5 +1208,15 @@ public static class ServeCommandHandler
         Console.WriteLine("  --tts-reference-wav <path>           Default 3-15s reference WAV for Qwen3-TTS-Base zero-shot voice cloning");
         Console.WriteLine("  --tts-device <auto|cuda|hip|rocm|metal|cpu> Preferred device for Qwen3-TTS synthesis (default: auto)");
         Console.WriteLine("  --stt-model <path>                   Enable POST /v1/audio/transcriptions (Whisper GGUF/SafeTensors)");
+        Console.WriteLine("  --image-model <path.gguf>            Enable POST /v1/images/generations (FLUX GGUF; standalone supported)");
+        Console.WriteLine("  --image-vae <path.safetensors>       Optional FLUX VAE SafeTensors path for --image-model");
+        Console.WriteLine("  --image-clip <path.safetensors>      Optional CLIP-L SafeTensors path for --image-model");
+        Console.WriteLine("  --image-t5 <path.gguf>               Optional T5-XXL GGUF path for --image-model");
+        Console.WriteLine("  --video-model <dir|path.gguf>        Enable POST /v1/videos/generations (LTX-2 dir or Wan 2.1 GGUF; standalone supported)");
+        Console.WriteLine("  --video-vae <path>                   Optional Wan VAE SafeTensors path");
+        Console.WriteLine("  --video-t5 <path.gguf>               Optional Wan T5-XXL GGUF path");
+        Console.WriteLine("  --video-lora <path.safetensors>      Optional distilled LoRA fused during LTX-2 load");
+        Console.WriteLine("  --video-quant <bf16|q8_0|q4_0>       LTX-2 weight slab precision (default: q4_0)");
+        Console.WriteLine("  --media-device <auto|cuda|hip|rocm|cpu> Preferred device for native image/video serving (default: auto)");
     }
 }
