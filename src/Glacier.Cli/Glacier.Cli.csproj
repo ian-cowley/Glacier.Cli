@@ -12,8 +12,9 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>glacier</ToolCommandName>
     <PackageId>Glacier.Cli</PackageId>
-    <Version>1.6.31</Version>
-    <PackageReleaseNotes>v1.6.31: Aligned Glacier.Inference 1.19.5, Glacier.Media 1.10.0, and Glacier.Serve 1.19.1 (LTX-2 3-platform acceleration: 2-slot CUDA Graphs, pre-quantized Q8_1 text/QKV reuse, fused rmsnorm_rope_split_headband_f32, vectorized AdaLN/residual-gated, triple-overlap DMA, outlier-safe Gemma 3 12B, 100% GPU-resident VAE, Metal 4 async batch + FP16 64x64 simdgroup_matrix GEMM).
+    <Version>1.6.32</Version>
+    <PackageReleaseNotes>v1.6.32: Aligned Glacier.Inference 1.19.6, Glacier.Media 1.11.0, and Glacier.Serve 1.19.2 (3.64x LTX-2 E2E speedup: Tensor Core/WMMA Implicit-GEMM Conv3D across CUDA/5-arch HIP/Metal 4, hybrid DiT VRAM residency + CUDA Graphs, GPU Connectors/Audio, Metal 4 NoCopy UMA + FA2).
+v1.6.31: Aligned Glacier.Inference 1.19.5, Glacier.Media 1.10.0, and Glacier.Serve 1.19.1 (LTX-2 3-platform acceleration: 2-slot CUDA Graphs, pre-quantized Q8_1 text/QKV reuse, fused rmsnorm_rope_split_headband_f32, vectorized AdaLN/residual-gated, triple-overlap DMA, outlier-safe Gemma 3 12B, 100% GPU-resident VAE, Metal 4 async batch + FP16 64x64 simdgroup_matrix GEMM).
 v1.6.30: Mapped --media-device metal to MediaDevicePreference.Metal (Apple Silicon Metal 4 UMA); aligned Glacier.Inference 1.19.4, Glacier.Media 1.9.0 (LTX-2 I2V/FLF2V, GPU-resident VAE, 3-vendor CUDA/HIP/Metal 4), and Glacier.Serve 1.19.0.
 v1.6.29: Added q4_k/q4k to --video-quant (now default) with auto-discovery of .ltx2q4k/.gemma3q4k slab caches alongside --video-model; aligned Glacier.Inference 1.19.3, Glacier.Media 1.8.0, and Glacier.Serve 1.18.0.
 v1.6.28: Exposed native FLUX image (--image-model, --image-vae, --image-clip, --image-t5) and LTX-2/Wan video (--video-model, --video-vae, --video-t5, --video-lora, --video-quant, --media-device) serving flags in glacier serve (standalone supported, auto-detects LTX-2 safetensors directory vs Wan GGUF); aligned Glacier.Media 1.5.0 and Glacier.Serve 1.17.0.
