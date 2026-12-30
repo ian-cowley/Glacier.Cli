@@ -139,6 +139,8 @@ public sealed class ServeMediaCliTests
     [InlineData("bf16", Ltx2WeightPrecision.Bf16)]
     [InlineData("q8", Ltx2WeightPrecision.Q8_0)]
     [InlineData("q8_0", Ltx2WeightPrecision.Q8_0)]
+    [InlineData("q4_k", Ltx2WeightPrecision.Q4_K)]
+    [InlineData("q4k", Ltx2WeightPrecision.Q4_K)]
     [InlineData("q4", Ltx2WeightPrecision.Q4_0)]
     [InlineData("q4_0", Ltx2WeightPrecision.Q4_0)]
     public void ParseLtx2WeightPrecision_ParsesValidValues(string raw, Ltx2WeightPrecision expected)

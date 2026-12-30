@@ -122,7 +122,7 @@ public static class ServeCommandHandler
         string? videoVaePath = null;
         string? videoT5Path = null;
         string? videoLoraPath = null;
-        Ltx2WeightPrecision videoQuant = Ltx2WeightPrecision.Q4_0;
+        Ltx2WeightPrecision videoQuant = Ltx2WeightPrecision.Q4_K;
         MediaDevicePreference mediaDevice = MediaDevicePreference.Auto;
 
         for (int i = 0; i < args.Length; i++)
@@ -589,13 +589,14 @@ public static class ServeCommandHandler
     internal static Ltx2WeightPrecision ParseLtx2WeightPrecision(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
-            throw new ArgumentException("Invalid --video-quant value: expected 'bf16', 'q8_0', or 'q4_0'.");
+            throw new ArgumentException("Invalid --video-quant value: expected 'bf16', 'q8_0', 'q4_k', or 'q4_0'.");
         return raw.Trim().ToLowerInvariant() switch
         {
             "bf16" => Ltx2WeightPrecision.Bf16,
             "q8" or "q8_0" => Ltx2WeightPrecision.Q8_0,
+            "q4_k" or "q4k" => Ltx2WeightPrecision.Q4_K,
             "q4" or "q4_0" => Ltx2WeightPrecision.Q4_0,
-            _ => throw new ArgumentException($"Invalid --video-quant '{raw}'. Expected 'bf16', 'q8_0', or 'q4_0'.")
+            _ => throw new ArgumentException($"Invalid --video-quant '{raw}'. Expected 'bf16', 'q8_0', 'q4_k', or 'q4_0'.")
         };
     }
 
@@ -823,11 +824,22 @@ public static class ServeCommandHandler
             string vidSpec = opts.VideoModelPath.Trim();
             if (Directory.Exists(vidSpec) && Directory.Exists(Path.Combine(vidSpec, "transformer")))
             {
+                string defaultSlabExt = opts.VideoQuant switch
+                {
+                    Ltx2WeightPrecision.Q4_K => "ltx2q4k",
+                    Ltx2WeightPrecision.Q8_0 => "ltx2q8",
+                    _ => "ltx2q4"
+                };
+                string slabPath = Path.Combine(vidSpec, $"ltx2_19b_distilled.{defaultSlabExt}");
+                string gemmaPath = Path.Combine(vidSpec, "gemma3_12b_text.gemma3q4k");
                 ltx2Pipeline = Ltx2GenerationPipeline.LoadFromDirectory(
                     vidSpec,
                     precision: opts.VideoQuant,
                     distilledLoraPath: opts.VideoLoraPath,
-                    devicePreference: opts.MediaDevice);
+                    devicePreference: opts.MediaDevice,
+                    slabCachePath: File.Exists(slabPath) ? slabPath : null,
+                    loadRealTextAndDecoders: true,
+                    gemmaCachePath: File.Exists(gemmaPath) ? gemmaPath : null);
                 videoModelId = "ltx-2";
             }
             else if (File.Exists(vidSpec))
