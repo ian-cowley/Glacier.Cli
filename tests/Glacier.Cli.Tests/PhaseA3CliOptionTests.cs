@@ -36,7 +36,8 @@ public sealed class PhaseA3CliOptionTests
     public void ServeCommandHandler_Rejects_Invalid_PhaseA3_Flags()
     {
         Assert.Throws<ArgumentException>(() => ServeCommandHandler.ParseOptions(["model.gguf", "--prefill-precision", "bf16"]));
-        Assert.Throws<ArgumentException>(() => ServeCommandHandler.ParseOptions(["model.gguf", "--kv-tier", "nvme"]));
+        Assert.Throws<ArgumentException>(() => ServeCommandHandler.ParseOptions(["model.gguf", "--kv-tier", "bogus-tier"]));
+        Assert.Equal(KvTierMode.HorizonNvme, ServeCommandHandler.ParseOptions(["model.gguf", "--kv-tier", "nvme"]).KvTierMode);
         Assert.Throws<ArgumentException>(() => ServeCommandHandler.ParseOptions(["model.gguf", "--clasp-keep-ratio", "0.05"]));
     }
 

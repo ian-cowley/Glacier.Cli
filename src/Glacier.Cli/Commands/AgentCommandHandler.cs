@@ -14,7 +14,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Glacier.Agent;
 using Glacier.Agent.Llm;
+using Glacier.Agent.Recipes;
 using Glacier.Agent.Runtime;
+using Glacier.Agent.Verification;
 using Glacier.Clavier.Engine;
 using Glacier.Inference.Engine;
 using Glacier.Inference.Hardware;
@@ -31,7 +33,10 @@ public sealed record AgentCliOptions(
     string? ClavierModel = null,
     bool JsonEvents = false,
     string? PromptFile = null,
-    bool ReadStdin = false);
+    bool ReadStdin = false,
+    string? RecipePath = null,
+    string? OtlpEndpoint = null,
+    bool BenchSlip = false);
 
 internal sealed record AgentRemoteResolution(
     string? BaseUrl,
@@ -55,6 +60,9 @@ public static class AgentCommandHandler
         bool jsonEvents = false;
         string? promptFile = null;
         bool readStdin = false;
+        string? recipePath = null;
+        string? otlpEndpoint = null;
+        bool benchSlip = false;
         var promptParts = new List<string>();
 
         for (int i = 0; i < args.Length; i++)
@@ -93,6 +101,15 @@ public static class AgentCommandHandler
                         break;
                     case "--stdin":
                         readStdin = ParseBool(eqFlag, RequireNonEmptyOptionValue(eqFlag, eqValue));
+                        break;
+                    case "--recipe":
+                        recipePath = RequireNonEmptyOptionValue(eqFlag, eqValue);
+                        break;
+                    case "--otlp-endpoint":
+                        otlpEndpoint = RequireNonEmptyOptionValue(eqFlag, eqValue);
+                        break;
+                    case "--benchslip":
+                        benchSlip = ParseBool(eqFlag, RequireNonEmptyOptionValue(eqFlag, eqValue));
                         break;
                     default:
                         throw new ArgumentException($"Unknown option '{arg}'.");
@@ -135,6 +152,15 @@ public static class AgentCommandHandler
                 case "--stdin":
                     readStdin = true;
                     break;
+                case "--recipe":
+                    recipePath = RequireNonEmptyOptionValue(arg, CliOptionHelpers.RequireValue(args, ref i, arg));
+                    break;
+                case "--otlp-endpoint":
+                    otlpEndpoint = RequireNonEmptyOptionValue(arg, CliOptionHelpers.RequireValue(args, ref i, arg));
+                    break;
+                case "--benchslip":
+                    benchSlip = true;
+                    break;
                 default:
                     if (arg.StartsWith('-'))
                         throw new ArgumentException($"Unknown option '{arg}'.");
@@ -153,7 +179,10 @@ public static class AgentCommandHandler
             ClavierModel: clavierModel,
             JsonEvents: jsonEvents,
             PromptFile: promptFile,
-            ReadStdin: readStdin);
+            ReadStdin: readStdin,
+            RecipePath: recipePath,
+            OtlpEndpoint: otlpEndpoint,
+            BenchSlip: benchSlip);
     }
 
     public static Task<int> ExecuteAsync(string[] args)
@@ -317,6 +346,43 @@ public static class AgentCommandHandler
             return 1;
         }
 
+        if (opts.BenchSlip)
+        {
+            var suite = BenchSlipSuite.CreateStandardSuite();
+            Console.WriteLine($"[benchslip] Standard Pillar 23 suite loaded: {suite.Count} deterministic isolated-worktree tasks.");
+            if (string.IsNullOrWhiteSpace(opts.Prompt))
+                return 0;
+        }
+
+        if (!string.IsNullOrWhiteSpace(opts.RecipePath))
+        {
+            if (!File.Exists(opts.RecipePath))
+            {
+                EmitError(eventWriter, $"Recipe file not found: '{opts.RecipePath}'.");
+                return 1;
+            }
+            var recipe = AgentRecipeLoader.LoadFile(opts.RecipePath);
+            var validationErrors = AgentRecipeLoader.Validate(recipe);
+            if (validationErrors.Count > 0)
+            {
+                EmitError(eventWriter, $"Invalid recipe '{opts.RecipePath}': {string.Join("; ", validationErrors)}");
+                return 1;
+            }
+            string? recipeModel = !string.IsNullOrWhiteSpace(recipe.WorkerModel)
+                ? recipe.WorkerModel
+                : (!string.IsNullOrWhiteSpace(recipe.Model) ? recipe.Model : null);
+            opts = opts with
+            {
+                Prompt = string.IsNullOrWhiteSpace(opts.Prompt) && !string.IsNullOrWhiteSpace(recipe.Prompt) ? recipe.Prompt : opts.Prompt,
+                Model = string.IsNullOrWhiteSpace(opts.Model) && recipeModel is not null ? recipeModel : opts.Model,
+                MaxSteps = recipe.MaxTurns > 0 ? recipe.MaxTurns : opts.MaxSteps
+            };
+            Console.WriteLine($"[agent] Loaded recipe '{recipe.Name}' (model={opts.Model ?? "default"}, max_turns={opts.MaxSteps}, max_build_retries={recipe.MaxBuildRetries?.ToString() ?? "default"}, max_consecutive_tool_failures={recipe.MaxConsecutiveToolFailures?.ToString() ?? "default"}, schema_validation_fail={recipe.SchemaValidationFail?.ToString() ?? "default"}).");
+        }
+
+        OtlpHttpTraceExporter? otlpExporter = null;
+        Activity? cliRunActivity = null;
+
         if (string.IsNullOrWhiteSpace(opts.Prompt))
         {
             const string missingPromptMsg = "Missing agent task prompt. Usage: glacier agent [--model <path|id>] [--endpoint <url|auto-npu>] [--npu] [--prompt-file <path|->] [--stdin] <prompt>";
@@ -375,6 +441,13 @@ public static class AgentCommandHandler
         {
             EmitError(eventWriter, $"Failed to load --clavier-model '{opts.ClavierModel}': {ex.Message}");
             return 1;
+        }
+
+        if (!string.IsNullOrWhiteSpace(opts.OtlpEndpoint))
+        {
+            otlpExporter = new OtlpHttpTraceExporter(new OtlpTraceExporterOptions { Endpoint = opts.OtlpEndpoint });
+            cliRunActivity = Telemetry.ActivitySource.StartActivity("agent.run");
+            cliRunActivity?.SetTag("glacier.cli.session_id", Guid.NewGuid().ToString("N")[..8]);
         }
 
         var sw = Stopwatch.StartNew();
@@ -677,6 +750,19 @@ public static class AgentCommandHandler
         }
         finally
         {
+            cliRunActivity?.Dispose();
+            if (otlpExporter is not null)
+            {
+                try
+                {
+                    await otlpExporter.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or IOException)
+                {
+                    Console.Error.WriteLine($"[Warn] Failed to flush OTLP traces: {ex.Message}");
+                }
+                otlpExporter.Dispose();
+            }
             conformalRouter?.Dispose();
             probeClient?.Dispose();
             if (ownsHttpClient)
@@ -1053,6 +1139,9 @@ public static class AgentCommandHandler
         Console.WriteLine("  --prompt-file <path|->               Read prompt text from UTF-8 file or '-' for stdin");
         Console.WriteLine("  --stdin                              Read prompt text from redirected stdin");
         Console.WriteLine("  --json-events                        Emit machine-readable NDJSON execution events on stdout");
+        Console.WriteLine("  --recipe <yaml|json>                 Load Pillar 23 AgentRecipe (Lead/Worker escalation & thresholds)");
+        Console.WriteLine("  --otlp-endpoint <url>                Export correlated OTLP HTTP trace spans (e.g. http://127.0.0.1:4318)");
+        Console.WriteLine("  --benchslip                          Run Pillar 23 BenchSlip A/B evaluation summary mode");
         Console.WriteLine();
         Console.WriteLine("Examples:");
         Console.WriteLine("  glacier agent --model model.gguf \"Inspect available GPU accelerators\"");
