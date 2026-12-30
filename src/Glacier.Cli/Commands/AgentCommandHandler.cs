@@ -362,16 +362,26 @@ public static class AgentCommandHandler
                 return 1;
             }
             var recipe = AgentRecipeLoader.LoadFile(opts.RecipePath);
-            Console.WriteLine($"[agent] Loaded recipe '{recipe.Name}' (max_build_retries={recipe.MaxBuildRetries?.ToString() ?? "default"}, max_consecutive_tool_failures={recipe.MaxConsecutiveToolFailures?.ToString() ?? "default"}, schema_validation_fail={recipe.SchemaValidationFail?.ToString() ?? "default"}).");
-            if (string.IsNullOrWhiteSpace(opts.Prompt) && !string.IsNullOrWhiteSpace(recipe.Prompt))
+            var validationErrors = AgentRecipeLoader.Validate(recipe);
+            if (validationErrors.Count > 0)
             {
-                opts = opts with { Prompt = recipe.Prompt };
+                EmitError(eventWriter, $"Invalid recipe '{opts.RecipePath}': {string.Join("; ", validationErrors)}");
+                return 1;
             }
+            string? recipeModel = !string.IsNullOrWhiteSpace(recipe.WorkerModel)
+                ? recipe.WorkerModel
+                : (!string.IsNullOrWhiteSpace(recipe.Model) ? recipe.Model : null);
+            opts = opts with
+            {
+                Prompt = string.IsNullOrWhiteSpace(opts.Prompt) && !string.IsNullOrWhiteSpace(recipe.Prompt) ? recipe.Prompt : opts.Prompt,
+                Model = string.IsNullOrWhiteSpace(opts.Model) && recipeModel is not null ? recipeModel : opts.Model,
+                MaxSteps = recipe.MaxTurns > 0 ? recipe.MaxTurns : opts.MaxSteps
+            };
+            Console.WriteLine($"[agent] Loaded recipe '{recipe.Name}' (model={opts.Model ?? "default"}, max_turns={opts.MaxSteps}, max_build_retries={recipe.MaxBuildRetries?.ToString() ?? "default"}, max_consecutive_tool_failures={recipe.MaxConsecutiveToolFailures?.ToString() ?? "default"}, schema_validation_fail={recipe.SchemaValidationFail?.ToString() ?? "default"}).");
         }
 
-        using var otlpExporter = !string.IsNullOrWhiteSpace(opts.OtlpEndpoint)
-            ? new OtlpHttpTraceExporter(new OtlpTraceExporterOptions { Endpoint = opts.OtlpEndpoint })
-            : null;
+        OtlpHttpTraceExporter? otlpExporter = null;
+        Activity? cliRunActivity = null;
 
         if (string.IsNullOrWhiteSpace(opts.Prompt))
         {
@@ -431,6 +441,13 @@ public static class AgentCommandHandler
         {
             EmitError(eventWriter, $"Failed to load --clavier-model '{opts.ClavierModel}': {ex.Message}");
             return 1;
+        }
+
+        if (!string.IsNullOrWhiteSpace(opts.OtlpEndpoint))
+        {
+            otlpExporter = new OtlpHttpTraceExporter(new OtlpTraceExporterOptions { Endpoint = opts.OtlpEndpoint });
+            cliRunActivity = Telemetry.ActivitySource.StartActivity("agent.run");
+            cliRunActivity?.SetTag("glacier.cli.session_id", Guid.NewGuid().ToString("N")[..8]);
         }
 
         var sw = Stopwatch.StartNew();
@@ -733,6 +750,19 @@ public static class AgentCommandHandler
         }
         finally
         {
+            cliRunActivity?.Dispose();
+            if (otlpExporter is not null)
+            {
+                try
+                {
+                    await otlpExporter.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or IOException)
+                {
+                    Console.Error.WriteLine($"[Warn] Failed to flush OTLP traces: {ex.Message}");
+                }
+                otlpExporter.Dispose();
+            }
             conformalRouter?.Dispose();
             probeClient?.Dispose();
             if (ownsHttpClient)

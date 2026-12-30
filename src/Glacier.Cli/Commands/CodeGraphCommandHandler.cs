@@ -144,7 +144,22 @@ public static class CodeGraphCommandHandler
         if (opts.UseRoslyn)
         {
             string sidecar = opts.RoslynExePath ?? "glacier-codegraph-roslyn";
-            Console.WriteLine($"[codegraph] Opt-in Roslyn sidecar requested: '{sidecar}' (root={opts.RootDirectory}).");
+            string overlayPath = Path.Combine(Path.GetTempPath(), $"glacier_roslyn_overlay_{Guid.NewGuid():N}.json");
+            try
+            {
+                if (!TryRunRoslynSidecar(sidecar, opts.RootDirectory, overlayPath, out string? sidecarError))
+                {
+                    Console.Error.WriteLine($"Error: Roslyn sidecar '{sidecar}' failed: {sidecarError}");
+                    return 1;
+                }
+
+                int applied = CodeGraphSemanticOverlay.ApplyFromFile(store, overlayPath);
+                Console.WriteLine($"[codegraph] Applied Roslyn semantic overlay: {applied} edge override(s) from '{sidecar}'.");
+            }
+            finally
+            {
+                try { if (File.Exists(overlayPath)) File.Delete(overlayPath); } catch { }
+            }
         }
 
         store.SaveToDisk(opts.StorePath);
@@ -176,6 +191,60 @@ public static class CodeGraphCommandHandler
         }
 
         return 0;
+    }
+
+    internal static bool TryRunRoslynSidecar(string sidecarPath, string rootDirectory, string overlayOutputPath, out string? error)
+    {
+        error = null;
+        try
+        {
+            bool isDll = sidecarPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+            string fileName = isDll ? "dotnet" : sidecarPath;
+            var psi = new ProcessStartInfo(fileName)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            if (isDll) psi.ArgumentList.Add(sidecarPath);
+            psi.ArgumentList.Add("--directory");
+            psi.ArgumentList.Add(rootDirectory);
+            psi.ArgumentList.Add("--root");
+            psi.ArgumentList.Add(rootDirectory);
+            psi.ArgumentList.Add("--output");
+            psi.ArgumentList.Add(overlayOutputPath);
+
+            using var proc = Process.Start(psi);
+            if (proc is null)
+            {
+                error = "Failed to start sidecar process.";
+                return false;
+            }
+            string stderr = proc.StandardError.ReadToEnd();
+            if (!proc.WaitForExit(120_000))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                error = "Sidecar process timed out after 120s.";
+                return false;
+            }
+            if (proc.ExitCode != 0)
+            {
+                error = string.IsNullOrWhiteSpace(stderr) ? $"Exited with code {proc.ExitCode}." : stderr.Trim();
+                return false;
+            }
+            if (!File.Exists(overlayOutputPath))
+            {
+                error = $"Sidecar completed without creating overlay file '{overlayOutputPath}'.";
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            error = ex.Message;
+            return false;
+        }
     }
 
     public static void PrintHelp()

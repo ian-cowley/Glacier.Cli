@@ -92,6 +92,58 @@ public sealed class Pillars23To26CliTests
 
             int rc2 = CodeGraphCommandHandler.Execute(["--root", dir, "--store", storePath, "--incremental", "--workspace-manifest", "--find-symbol", "Greeter"]);
             Assert.Equal(0, rc2);
+
+            // Missing Roslyn sidecar fails closed with non-zero exit code
+            int rcBadRoslyn = CodeGraphCommandHandler.Execute(["--root", dir, "--store", storePath, "--roslyn-exe", Path.Combine(dir, "nonexistent-roslyn.exe")]);
+            Assert.Equal(1, rcBadRoslyn);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AgentCommand_RejectsInvalidRecipe_AndFlushesOtlpToCollector()
+    {
+        string dir = Directory.CreateTempSubdirectory("glacier_cli_agent_w2_").FullName;
+        try
+        {
+            // Invalid recipe (empty name/prompt) fails validation with exit code 1
+            string badRecipe = Path.Combine(dir, "bad.json");
+            File.WriteAllText(badRecipe, """{"name":"","prompt":"","max_turns":0}""");
+            int badRc = await AgentCommandHandler.ExecuteAsync(["--recipe", badRecipe]);
+            Assert.Equal(1, badRc);
+
+            // Local mock OTLP HTTP collector verifies FlushAsync posts /v1/traces before exit
+            int port;
+            using (var sock = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0))
+            {
+                sock.Start();
+                port = ((System.Net.IPEndPoint)sock.LocalEndpoint).Port;
+            }
+            using var listener = new System.Net.HttpListener();
+            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            listener.Start();
+            bool receivedTracePost = false;
+            var listenTask = Task.Run(async () =>
+            {
+                var ctxTask = listener.GetContextAsync();
+                var done = await Task.WhenAny(ctxTask, Task.Delay(TimeSpan.FromSeconds(5)));
+                if (done == ctxTask)
+                {
+                    var ctx = ctxTask.Result;
+                    receivedTracePost = ctx.Request.HttpMethod == "POST" && ctx.Request.Url?.AbsolutePath == "/v1/traces";
+                    ctx.Response.StatusCode = 200;
+                    ctx.Response.Close();
+                }
+            });
+
+            int runRc = await AgentCommandHandler.ExecuteAsync(["--otlp-endpoint", $"http://127.0.0.1:{port}", "CALL ping: {}"]);
+            Assert.Equal(0, runRc);
+            await listenTask;
+            listener.Stop();
+            Assert.True(receivedTracePost, "Expected OtlpHttpTraceExporter.FlushAsync to POST /v1/traces before exit.");
         }
         finally
         {
