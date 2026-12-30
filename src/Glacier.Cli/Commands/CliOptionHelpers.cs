@@ -95,7 +95,7 @@ public static class CliOptionHelpers
         if (!KvTierModeExtensions.TryParse(rawValue, out var mode))
         {
             throw new ArgumentException(
-                $"Unsupported --kv-tier '{rawValue}'. Valid values: vram, ram-quest.");
+                $"Unsupported --kv-tier '{rawValue}'. Valid values: vram, ram-quest, horizon.");
         }
 
         return mode;

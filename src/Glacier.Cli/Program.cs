@@ -54,6 +54,7 @@ public static class Program
                 "bounce" => await BounceCommandHandler.ExecuteAsync(cmdArgs),
                 "pull" => await PullCommandHandler.ExecuteAsync(cmdArgs, customHandler: null, cancellationToken: cts.Token),
                 "agent" => await AgentCommandHandler.ExecuteAsync(cmdArgs, cts.Token),
+                "codegraph" => CodeGraphCommandHandler.Execute(cmdArgs),
                 "inspect" => DiagnosticsCommandHandlers.RunInspect(cmdArgs),
                 "audit-adapter" => AdapterAuditCommandHandler.Execute(cmdArgs),
                 "devices" => DiagnosticsCommandHandlers.RunDevices(cmdArgs),
@@ -120,6 +121,7 @@ public static class Program
         Console.WriteLine("  bounce  [options]                    Start Peer Critic + OS-sandboxed compiler bounce proxy");
         Console.WriteLine("  pull    <repo-or-url> [options]      High-speed chunked GGUF download with live progress");
         Console.WriteLine("  agent   [options] <prompt>           Execute autonomous agent task (GGUF or --npu)");
+        Console.WriteLine("  codegraph [root] [options]           Pillar 23 CodeGraph v2 delta index & impact query");
         Console.WriteLine();
         Console.ForegroundColor = ConsoleColor.Yellow;
         Console.WriteLine("Diagnostics & Benchmarks:");
@@ -143,6 +145,9 @@ public static class Program
         {
             case "agent":
                 AgentCommandHandler.PrintHelp();
+                break;
+            case "codegraph":
+                CodeGraphCommandHandler.PrintHelp();
                 break;
             case "run":
                 RunCommandHandler.PrintHelp();

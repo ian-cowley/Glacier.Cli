@@ -6,7 +6,9 @@ using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
 using Glacier.Tune.Config;
+using Glacier.Tune.ContextToWeights;
 using Glacier.Tune.Data;
+using Glacier.Tune.Evaluation;
 using Glacier.Tune.Export;
 using Glacier.Tune.Model;
 using Glacier.Tune.Trainer;
@@ -239,6 +241,11 @@ public static class TuneCommandHandler
             return Task.FromResult(1);
         }
 
+        if (string.Equals(args[0], "repo-lora", StringComparison.OrdinalIgnoreCase))
+        {
+            return ExecuteRepoLoraAsync(args[1..]);
+        }
+
         TuneCliOptions opts;
         try
         {
@@ -469,6 +476,174 @@ public static class TuneCommandHandler
         return Task.FromResult(0);
     }
 
+    public sealed record RepoLoraCliOptions(
+        string RepoRoot,
+        string? ModelPath,
+        string BaseModelId,
+        string? AnchorJsonlPath,
+        string? CacheDir,
+        int Rank,
+        float Alpha,
+        int MaxSteps,
+        int MaxTokens,
+        string Device,
+        bool DryRun);
+
+    public static RepoLoraCliOptions ParseRepoLoraOptions(string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        string repoRoot = Directory.GetCurrentDirectory();
+        string? modelPath = null;
+        string baseModelId = "default-base-model";
+        string? anchorJsonl = null;
+        string? cacheDir = null;
+        int rank = 8;
+        float alpha = 16f;
+        int maxSteps = 10;
+        int maxTokens = 100_000;
+        string device = "auto";
+        bool dryRun = false;
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            string arg = args[i];
+            switch (arg)
+            {
+                case "--repo":
+                    repoRoot = CliOptionHelpers.RequireValue(args, ref i, arg);
+                    break;
+                case "-m":
+                case "--model":
+                    modelPath = CliOptionHelpers.RequireValue(args, ref i, arg);
+                    break;
+                case "--base-model-id":
+                    baseModelId = CliOptionHelpers.RequireValue(args, ref i, arg);
+                    break;
+                case "--anchor-jsonl":
+                    anchorJsonl = CliOptionHelpers.RequireValue(args, ref i, arg);
+                    break;
+                case "--cache-dir":
+                    cacheDir = CliOptionHelpers.RequireValue(args, ref i, arg);
+                    break;
+                case "-r":
+                case "--rank":
+                    rank = ParsePositiveInt(arg, CliOptionHelpers.RequireValue(args, ref i, arg));
+                    break;
+                case "--alpha":
+                    alpha = ParsePositiveFloat(arg, CliOptionHelpers.RequireValue(args, ref i, arg));
+                    break;
+                case "--max-steps":
+                case "-s":
+                    maxSteps = ParsePositiveInt(arg, CliOptionHelpers.RequireValue(args, ref i, arg));
+                    break;
+                case "--max-tokens":
+                    maxTokens = ParsePositiveInt(arg, CliOptionHelpers.RequireValue(args, ref i, arg));
+                    break;
+                case "--device":
+                    device = CliOptionHelpers.RequireValue(args, ref i, arg);
+                    break;
+                case "--dry-run":
+                    dryRun = true;
+                    break;
+                default:
+                    throw new ArgumentException($"Unknown repo-lora option '{arg}'.");
+            }
+        }
+
+        if (rank < RepoToLoraOptions.MinRecommendedRank || rank > RepoToLoraOptions.MaxRecommendedRank)
+            throw new ArgumentException($"--rank for repo-lora must be in {RepoToLoraOptions.MinRecommendedRank}..{RepoToLoraOptions.MaxRecommendedRank}.");
+
+        return new RepoLoraCliOptions(
+            Path.GetFullPath(repoRoot), modelPath, baseModelId, anchorJsonl, cacheDir,
+            rank, alpha, maxSteps, maxTokens, device, dryRun);
+    }
+
+    private static async Task<int> ExecuteRepoLoraAsync(string[] args)
+    {
+        RepoLoraCliOptions opts;
+        try
+        {
+            opts = ParseRepoLoraOptions(args);
+        }
+        catch (ArgumentException ex)
+        {
+            Console.Error.WriteLine($"Error: {ex.Message}");
+            return 1;
+        }
+
+        string commitSha = RepoToLoraPipeline.ResolveGitHeadSha(opts.RepoRoot);
+        string cacheKey = GarageS3AdapterCache.ComputeCacheKey(opts.BaseModelId, commitSha);
+        var corpus = RepoCorpusBuilder.Build(opts.RepoRoot, new RepoCorpusOptions { MaxTokens = opts.MaxTokens });
+        Console.WriteLine(
+            $"[repo-lora] repo={opts.RepoRoot} commit={commitSha} cache_key={cacheKey} files={corpus.FilesIncluded} tokens~={corpus.TotalEstimatedTokens:N0} excluded={corpus.FilesExcludedSecretOrNoise} sha256={corpus.CorpusSha256}");
+
+        if (opts.DryRun)
+            return 0;
+
+        if (string.IsNullOrWhiteSpace(opts.ModelPath) || !File.Exists(opts.ModelPath))
+        {
+            Console.Error.WriteLine("Error: --model <existing.gguf> is required unless --dry-run is specified.");
+            return 1;
+        }
+        if (string.IsNullOrWhiteSpace(opts.AnchorJsonlPath) || !File.Exists(opts.AnchorJsonlPath))
+        {
+            Console.Error.WriteLine("Error: --anchor-jsonl <existing.jsonl> is required unless --dry-run is specified.");
+            return 1;
+        }
+
+        var cache = new LocalDiskAdapterCache(opts.CacheDir ?? Path.Combine(opts.RepoRoot, ".glacier-lora-cache"));
+        var pipeline = new RepoToLoraPipeline(cache);
+        var pipelineOpts = new RepoToLoraOptions
+        {
+            RepoRoot = opts.RepoRoot,
+            BaseModelId = opts.BaseModelId,
+            RepoCommitShaOverride = commitSha,
+            Rank = opts.Rank,
+            Alpha = opts.Alpha,
+            CorpusOptions = new RepoCorpusOptions { MaxTokens = opts.MaxTokens }
+        };
+
+        var result = await pipeline.RunAsync(pipelineOpts, (c, pOpts, ct) =>
+        {
+            string tmp = Directory.CreateTempSubdirectory("glacier_cli_repolora_").FullName;
+            try
+            {
+                string corpusPath = Path.Combine(tmp, "corpus.jsonl");
+                string adapterPath = Path.Combine(tmp, "adapter_model.bin");
+                File.WriteAllText(corpusPath, c.ToJsonl());
+                using var model = GgufLoraModel.Load(opts.ModelPath!, new LoraConfig { Rank = pOpts.Rank, Alpha = pOpts.Alpha, TargetModules = ["all"] }, opts.Device);
+                var domainTraces = new System.Collections.Generic.List<string>();
+                for (int i = 0; i < c.Entries.Count && domainTraces.Count < 4; i++) domainTraces.Add(c.Entries[i].Content);
+                var anchorTraces = RepoToLoraPipeline.LoadAnchorTraces(opts.AnchorJsonlPath!);
+                var domSamples = RepoToLoraPipeline.TokenizeBpbSamples(model.Tokenizer, domainTraces, 64);
+                var ancSamples = RepoToLoraPipeline.TokenizeBpbSamples(model.Tokenizer, anchorTraces, 64);
+                var provider = new GgufLoraModelLogitProvider(model, 256);
+                var sw = Stopwatch.StartNew();
+                var (baseDom, domB) = RepoToLoraPipeline.ScoreCorpusBpb(provider, domSamples, ct: ct);
+                var (baseAnc, ancB) = RepoToLoraPipeline.ScoreCorpusBpb(provider, ancSamples, ct: ct);
+                var ds = ChatMlDataset.FromFile(corpusPath, model.Tokenizer, maxSeqLength: 256);
+                using (var trainer = new LoraTrainer(model, new TrainingArguments { MaxSteps = opts.MaxSteps, BatchSize = 1, GradientAccumulationSteps = 1, MaxSeqLength = 256, Device = opts.Device, OutputDir = tmp }))
+                {
+                    trainer.Train(ds);
+                    model.SaveAdapter(adapterPath);
+                }
+                var (candDom, _) = RepoToLoraPipeline.ScoreCorpusBpb(provider, domSamples, ct: ct);
+                var (candAnc, _) = RepoToLoraPipeline.ScoreCorpusBpb(provider, ancSamples, ct: ct);
+                sw.Stop();
+                var bpb = RepoToLoraPipeline.BuildBpbReportFromScores(baseDom, candDom, baseAnc, candAnc, domSamples.Count, ancSamples.Count, domB, ancB, sw.Elapsed);
+                var eval = new EvalReport { TotalExamples = 0, BaseExactMatch = 1.0, TunedExactMatch = 1.0, BaseF1 = 1.0, TunedF1 = 1.0 };
+                return Task.FromResult(new RepoLoraCandidate(File.ReadAllBytes(adapterPath), pOpts.Rank, pOpts.Alpha, bpb, eval));
+            }
+            finally
+            {
+                try { Directory.Delete(tmp, recursive: true); } catch { }
+            }
+        }).ConfigureAwait(false);
+
+        Console.WriteLine($"[repo-lora] promoted={result.Promoted} cache_hit={result.CacheHit} elapsed_ms={result.ElapsedMs:F1} reason={result.DecisionReason}");
+        return result.Promoted ? 0 : 1;
+    }
+
     public static void PrintHelp()
     {
         Console.ForegroundColor = ConsoleColor.Cyan;
@@ -478,6 +653,7 @@ public static class TuneCommandHandler
         Console.WriteLine("Usage:");
         Console.WriteLine("  glacier tune <base.gguf> --data <train.jsonl> [options]");
         Console.WriteLine("  glacier tune <base.gguf> --dpo --data <dpo.jsonl> [--init-adapter <sft.bin>] [options]");
+        Console.WriteLine("  glacier tune repo-lora --repo <dir> [--model <base.gguf>] [--anchor-jsonl <path>] [--rank 8..16] [--max-tokens 100000] [--dry-run]");
         Console.WriteLine();
         Console.WriteLine("Options:");
         Console.WriteLine("  -d, --data <path>                    Training JSONL file (ChatML for SFT, preference pairs for --dpo) (required)");

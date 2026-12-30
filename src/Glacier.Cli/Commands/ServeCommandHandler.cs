@@ -59,7 +59,8 @@ public static class ServeCommandHandler
         string? Strixe2ColdDir = null,
         float ModesTopP = 0f,
         int MoeSpecBudget = 0,
-        int MtpShortlistRows = 0);
+        int MtpShortlistRows = 0,
+        int LoraBankSize = 0);
 
     public static ServeCliOptions ParseOptions(string[] args)
     {
@@ -99,6 +100,7 @@ public static class ServeCommandHandler
         float modesTopP = 0f;
         int moeSpecBudget = 0;
         int mtpShortlistRows = 0;
+        int loraBankSize = 0;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -249,6 +251,18 @@ public static class ServeCommandHandler
                 string val = arg["--mtp-shortlist-rows=".Length..];
                 if (!int.TryParse(val, out mtpShortlistRows) || mtpShortlistRows < 0)
                     throw new ArgumentException($"Invalid --mtp-shortlist-rows '{val}'. Expected 0 (disabled) or a positive integer.");
+            }
+            else if (arg is "--lora-bank-size")
+            {
+                string val = CliOptionHelpers.RequireValue(args, ref i, arg);
+                if (!int.TryParse(val, out loraBankSize) || loraBankSize <= 0)
+                    throw new ArgumentException($"Invalid --lora-bank-size '{val}'. Expected a positive integer.");
+            }
+            else if (arg.StartsWith("--lora-bank-size=", StringComparison.Ordinal))
+            {
+                string val = arg["--lora-bank-size=".Length..];
+                if (!int.TryParse(val, out loraBankSize) || loraBankSize <= 0)
+                    throw new ArgumentException($"Invalid --lora-bank-size '{val}'. Expected a positive integer.");
             }
             else if (arg is "--lora")
             {
@@ -455,7 +469,8 @@ public static class ServeCommandHandler
             strixe2ColdDir,
             modesTopP,
             moeSpecBudget,
-            mtpShortlistRows);
+            mtpShortlistRows,
+            loraBankSize);
     }
 
     internal static MediaDevicePreference ParseMediaDevicePreference(string raw)
@@ -879,6 +894,11 @@ public static class ServeCommandHandler
             Console.ResetColor();
         }
 
+        if (opts.LoraBankSize > 0)
+        {
+            engine.ConfigureLoraAdapterBank(opts.LoraBankSize);
+        }
+
         foreach (var lora in loras)
         {
             engine.LoadLoraAdapter(lora.Name, lora.Path);
@@ -974,7 +994,8 @@ public static class ServeCommandHandler
         Console.WriteLine("  --name <string>                      Model tag alias (default: filename without extension)");
         Console.WriteLine("  --kv-precision <auto|fp16|fp8|q8_0|q4_0|tq3|fp32> KV-cache precision (default: auto)");
         Console.WriteLine("  --prefill-precision <auto|fp16|sage2> Prefill attention precision (sage2 = SageAttention2++ INT8 dp4a)");
-        Console.WriteLine("  --kv-tier <vram|ram-quest>           KV tiering mode (ram-quest = Quest + MFlashKV 2-layer lookahead)");
+        Console.WriteLine("  --kv-tier <vram|ram-quest|horizon>   KV tiering mode (ram-quest = Quest+MFlashKV; horizon = HorizonKV 3-bit NVMe paging)");
+        Console.WriteLine("  --lora-bank-size <int>               Bounded LRU hot-swap LoRA adapter bank capacity (default: 8)");
         Console.WriteLine("  --clasp / --no-clasp                 Enable training-free CLaSp layer-skip self-speculation");
         Console.WriteLine("  --clasp-keep-ratio <0.1..1.0>        Active layer ratio for CLaSp drafting (default: 0.5)");
         Console.WriteLine("  --eagle3-sidecar <path.gguf>         Optional P-EAGLE / EAGLE-3 draft head GGUF sidecar");
