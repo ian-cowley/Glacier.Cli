@@ -57,7 +57,7 @@ public sealed class ServeMediaCliTests
 
     [Theory]
     [InlineData("auto", MediaDevicePreference.Auto)]
-    [InlineData("metal", MediaDevicePreference.Auto)]
+    [InlineData("metal", MediaDevicePreference.Metal)]
     [InlineData("cuda", MediaDevicePreference.Cuda)]
     [InlineData("nvidia", MediaDevicePreference.Cuda)]
     [InlineData("hip", MediaDevicePreference.Hip)]
