@@ -606,7 +606,8 @@ public static class ServeCommandHandler
             throw new ArgumentException("Invalid --tts-device value: expected 'auto', 'cuda', 'hip', 'rocm', 'metal', or 'cpu'.");
         return raw.Trim().ToLowerInvariant() switch
         {
-            "auto" or "metal" => MediaDevicePreference.Auto,
+            "auto" => MediaDevicePreference.Auto,
+            "metal" or "apple" => MediaDevicePreference.Metal,
             "cuda" or "nvidia" => MediaDevicePreference.Cuda,
             "hip" or "rocm" or "amd" => MediaDevicePreference.Hip,
             "cpu" => MediaDevicePreference.Cpu,
