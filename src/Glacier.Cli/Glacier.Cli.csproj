@@ -12,8 +12,9 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>glacier</ToolCommandName>
     <PackageId>Glacier.Cli</PackageId>
-    <Version>1.6.34</Version>
-    <PackageReleaseNotes>v1.6.34: Aligned Glacier.Inference 1.19.7, Glacier.Media 1.13.0, and Glacier.Serve 1.19.4 (Moonshot 2A+2B: Beast RTX 3060 512x320 25.96 s / HD 1024x640 28.58 s, Apple M6 Metal 4 MPP cold T2V 35.76 s / warm I2V 41.04 s, Radeon 890M HIP FA2 5.50x).
+    <Version>1.6.35</Version>
+    <PackageReleaseNotes>v1.6.35: Aligned Glacier.Media 1.14.0 and Glacier.Serve 1.19.5 (2027 Track B2: zero-wired-leak M6 ImgEncMs cache [11.80 s -&gt; 0.311 s standalone, 38.0x], runtime .safetensors LoRA hot-swap across CPU/CUDA/HIP/Metal 4, multi-chunk long-clip generation + stereo audio crossfade, and P0 half-GEMM/cross-attention overflow fixes).
+v1.6.34: Aligned Glacier.Inference 1.19.7, Glacier.Media 1.13.0, and Glacier.Serve 1.19.4 (Moonshot 2A+2B: Beast RTX 3060 512x320 25.96 s / HD 1024x640 28.58 s, Apple M6 Metal 4 MPP cold T2V 35.76 s / warm I2V 41.04 s, Radeon 890M HIP FA2 5.50x).
 v1.6.33: Aligned Glacier.Media 1.12.0 and Glacier.Serve 1.19.3 (native HD 1024x640 LTX-2 2x spatial latent upscaler + overlapping temporal VAE tiling, opt-in Dual-Stream FBCache &amp; SageAttention2++, Apple M6 Metal 4 real-weight 19B T2V 99.99 s / I2V 87.39 s).
 v1.6.32: Aligned Glacier.Inference 1.19.6, Glacier.Media 1.11.0, and Glacier.Serve 1.19.2 (3.64x LTX-2 E2E speedup: Tensor Core/WMMA Implicit-GEMM Conv3D across CUDA/5-arch HIP/Metal 4, hybrid DiT VRAM residency + CUDA Graphs, GPU Connectors/Audio, Metal 4 NoCopy UMA + FA2).
 v1.6.31: Aligned Glacier.Inference 1.19.5, Glacier.Media 1.10.0, and Glacier.Serve 1.19.1 (LTX-2 3-platform acceleration: 2-slot CUDA Graphs, pre-quantized Q8_1 text/QKV reuse, fused rmsnorm_rope_split_headband_f32, vectorized AdaLN/residual-gated, triple-overlap DMA, outlier-safe Gemma 3 12B, 100% GPU-resident VAE, Metal 4 async batch + FP16 64x64 simdgroup_matrix GEMM).
