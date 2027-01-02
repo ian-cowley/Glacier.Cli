@@ -2,6 +2,38 @@
 
 All notable changes to `Glacier.Cli` are documented here.
 
+## v1.6.35 (2027-01-01)
+
+- Aligned `Glacier.Media 1.14.0` and `Glacier.Serve 1.19.5` (`PR #82`): zero-wired-leak M6 `ImgEncMs` cache (`38.0x`), runtime `.safetensors` LoRA hot-swap, multi-chunk long-clip generation + stereo crossfade, and P0 half-GEMM/cross-attention overflow fixes.
+
+## v1.6.34 (2026-12-31)
+
+- Aligned `Glacier.Inference 1.19.7`, `Glacier.Media 1.13.0`, and `Glacier.Serve 1.19.4` (`PR #80`): Moonshot 2A+2B LTX-2 speedups across RTX 3060, Apple M6 Metal 4 MPP, and Radeon 890M HIP.
+
+## v1.6.33 (2026-12-30)
+
+- Aligned `Glacier.Media 1.12.0` and `Glacier.Serve 1.19.3` (`PR #78`): native HD `1024x640` LTX-2 `2x` spatial latent upscaler + overlapping temporal VAE tiling, opt-in FBCache & SageAttention2++, Apple M6 real-weight 19B.
+
+## v1.6.32 (2026-12-30)
+
+- Aligned `Glacier.Inference 1.19.6`, `Glacier.Media 1.11.0`, and `Glacier.Serve 1.19.2` (`PR #76`): `3.64x` LTX-2 E2E speedup, Implicit-GEMM Conv3D, 5-arch HIP COV5, hybrid DiT VRAM residency, Metal 4 NoCopy UMA + FA2.
+
+## v1.6.31 (2026-12-30)
+
+- Aligned `Glacier.Inference 1.19.5`, `Glacier.Media 1.10.0`, and `Glacier.Serve 1.19.1` (`PR #74`): 2-slot CUDA Graphs, triple-overlap DMA, GPU-resident VAE/Gemma 3, Metal 4 async batch + FP16 `64x64` `simdgroup_matrix`.
+
+## v1.6.30 (2026-12-30)
+
+- Mapped `--media-device metal` to `MediaDevicePreference.Metal`; aligned `Glacier.Inference 1.19.4`, `Glacier.Media 1.9.0`, and `Glacier.Serve 1.19.0` (`PR #72`).
+
+## v1.6.29 (2026-12-30)
+
+- Added `q4_k`/`q4k` to `--video-quant` (now default) with auto-discovery of `.ltx2q4k`/`.gemma3q4k` slab caches; aligned `Glacier.Inference 1.19.3`, `Glacier.Media 1.8.0`, and `Glacier.Serve 1.18.0` (`PR #70`).
+
+## v1.6.28 (2026-12-30)
+
+- Exposed native FLUX image (`--image-model`, `--image-vae`, `--image-clip`, `--image-t5`) and LTX-2/Wan video (`--video-model`, `--video-vae`, `--video-t5`, `--video-lora`, `--video-quant`, `--media-device`) serving flags in `glacier serve`; wired Pillars 23–26 (`PR #66`, `PR #68`); aligned `Glacier.Media 1.5.0` and `Glacier.Serve 1.17.0`.
+
 ## v1.6.27 (2026-12-27)
 
 - **NVIDIA CUDA Propagation Wave CLI Flags & Runtime Alignment:** Exposed `--modes-top-p <0..1>` (normalized within-Top-K MoDES expert skipping), `--moe-spec-budget <N>` (opt-in MoE-Spec verify-only distinct expert budget), and `--mtp-shortlist-rows <N>` (FR-Spec frequency-ranked draft vocabulary shortlist) in `glacier serve`; documented the prebuilt HuggingFace `Qwen3-Coder-30B-A3B-Glacier-STRIXE2-Cold` pack in `README.md`; aligned `Glacier.Inference 1.18.3` (Paged Single-Token Zero-Sync Decode CUDA Graphs for dense & full-GPU MoE such as `gpt-oss-20b-MXFP4`, zero-barrier warp-register & projection-debiased 3-bit `TQ3` single-CTA + Stream-K decode, embedded `frspec.gemma4_top32k.bin`) and `Glacier.Serve 1.15.2` (per-slot `UploadBlockTable` dirty-tracking cache + `/health`/`/metrics` telemetry).
